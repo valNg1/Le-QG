@@ -1,0 +1,46 @@
+{
+  "season": "2026-2027",
+  "updatedAt": "2026-11-07T11:30:00+01:00",
+  "source": {
+    "name": "LNR (calendrier), Planète Rugby, RugbyPass, Sports Infos (classement et résultats recoupés)",
+    "url": "https://top14.lnr.fr/classement/2026-2027"
+  },
+  "round": 8,
+  "results": [
+    { "round": 8, "home": "Clermont", "away": "Racing 92", "homeScore": 37, "awayScore": 30 },
+    { "round": 8, "home": "Lyon", "away": "Vannes", "homeScore": 48, "awayScore": 25 },
+    { "round": 8, "home": "Bordeaux-Bègles", "away": "Bayonne", "homeScore": 19, "awayScore": 14 },
+    { "round": 8, "home": "Stade Français", "away": "La Rochelle", "homeScore": 43, "awayScore": 24 },
+    { "round": 8, "home": "Perpignan", "away": "Toulon", "homeScore": 24, "awayScore": 25 },
+    { "round": 8, "home": "Montpellier", "away": "Castres", "homeScore": 69, "awayScore": 10 },
+    { "round": 8, "home": "Pau", "away": "Toulouse", "homeScore": 34, "awayScore": 14 }
+  ],
+  "standings": [
+    { "rank": 1, "club": "Toulouse", "played": 8, "w": 6, "d": 0, "l": 2, "bonus": 4, "diff": 58, "pts": 28 },
+    { "rank": 2, "club": "Bordeaux-Bègles", "played": 8, "w": 6, "d": 0, "l": 2, "bonus": 3, "diff": 75, "pts": 27 },
+    { "rank": 3, "club": "Pau", "played": 8, "w": 6, "d": 0, "l": 2, "bonus": 2, "diff": 57, "pts": 26 },
+    { "rank": 4, "club": "Montpellier", "played": 8, "w": 5, "d": 0, "l": 3, "bonus": 3, "diff": 103, "pts": 23 },
+    { "rank": 5, "club": "Lyon", "played": 8, "w": 5, "d": 0, "l": 3, "bonus": 3, "diff": 18, "pts": 23 },
+    { "rank": 6, "club": "Toulon", "played": 8, "w": 4, "d": 0, "l": 4, "bonus": 5, "diff": 22, "pts": 21 },
+    { "rank": 7, "club": "Bayonne", "played": 8, "w": 4, "d": 0, "l": 4, "bonus": 3, "diff": -33, "pts": 19 },
+    { "rank": 8, "club": "Stade Français", "played": 8, "w": 4, "d": 0, "l": 4, "bonus": 3, "diff": 0, "pts": 19 },
+    { "rank": 9, "club": "La Rochelle", "played": 8, "w": 4, "d": 0, "l": 4, "bonus": 2, "diff": -16, "pts": 18 },
+    { "rank": 10, "club": "Clermont", "played": 8, "w": 3, "d": 0, "l": 5, "bonus": 4, "diff": -23, "pts": 16 },
+    { "rank": 11, "club": "Perpignan", "played": 8, "w": 3, "d": 0, "l": 5, "bonus": 3, "diff": -39, "pts": 15 },
+    { "rank": 12, "club": "Castres", "played": 8, "w": 3, "d": 0, "l": 5, "bonus": 1, "diff": -78, "pts": 13 },
+    { "rank": 13, "club": "Racing 92", "played": 8, "w": 2, "d": 0, "l": 6, "bonus": 3, "diff": -63, "pts": 11 },
+    { "rank": 14, "club": "Vannes", "played": 8, "w": 1, "d": 0, "l": 7, "bonus": 1, "diff": -81, "pts": 5 }
+  ],
+  "next": {
+    "round": 9,
+    "matches": [
+      { "kickoff": "2026-11-07T14:30:00+01:00", "home": "Toulouse", "away": "Clermont", "tv": "Canal+ Live" },
+      { "kickoff": "2026-11-07T16:35:00+01:00", "home": "Castres", "away": "Racing 92", "tv": "Canal+ Live" },
+      { "kickoff": "2026-11-07T16:35:00+01:00", "home": "Montpellier", "away": "Lyon", "tv": "Canal+ Live" },
+      { "kickoff": "2026-11-07T16:35:00+01:00", "home": "Pau", "away": "Perpignan", "tv": "Canal+ Live" },
+      { "kickoff": "2026-11-07T16:35:00+01:00", "home": "Toulon", "away": "Stade Français", "tv": "Canal+ Live" },
+      { "kickoff": "2026-11-08T15:00:00+01:00", "home": "Vannes", "away": "Bordeaux-Bègles", "tv": "Canal+ Sport" },
+      { "kickoff": "2026-11-08T21:05:00+01:00", "home": "La Rochelle", "away": "Bayonne", "tv": "Canal+" }
+    ]
+  }
+}

@@ -73,241 +73,154 @@
         <div style="font-size:11px;color:var(--muted);margin-top:2px;">Championnat de France de rugby</div>
       </div>
     </div>
-    <div class="badge">🏉 J7 TERMINÉE</div>
+    <div class="badge" id="t14-badge">🏉 …</div>
   </div>
 
 </header>
 
-<!-- ACCUEIL -->
+<!-- ACCUEIL (rendu depuis data/top14.json, jamais de donnée inventée) -->
 <div id="view-accueil" class="view active">
-  <div class="hero">
-    <div class="hero-label">📊 Journée 7 — les chiffres</div>
-    <div class="hero-title">Classement après 7 journées</div>
-    <div class="hero-sub">Résultats des 24 et 25 octobre 2026</div>
-    <div class="stats-grid">
-      <div class="stat-box"><div class="stat-val">28 pts</div><div class="stat-lbl">Toulouse, 1ᵉʳ</div></div>
-      <div class="stat-box"><div class="stat-val">23 pts</div><div class="stat-lbl">Bordeaux-Bègles, 2ᵉ</div></div>
-      <div class="stat-box"><div class="stat-val">22 pts</div><div class="stat-lbl">Pau, 3ᵉ</div></div>
-      <div class="stat-box"><div class="stat-val">5 pts</div><div class="stat-lbl">Vannes, 14ᵉ</div></div>
+  <div id="t14-status"></div>
+  <div id="t14-content" hidden>
+    <div class="hero">
+      <div class="hero-label" id="t14-hero-label"></div>
+      <div class="hero-title" id="t14-hero-title"></div>
+      <div class="hero-sub" id="t14-hero-sub"></div>
+      <div class="stats-grid" id="t14-stats"></div>
     </div>
-  </div>
 
-  <p class="sec">🏉 Résultats — Journée 7</p>
-  <div class="card">
-    <div style="font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">Samedi 24 octobre</div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Vannes 27 - 26 Clermont</div>
-        <div class="club-meta">1ʳᵉ victoire de Vannes en Top 14</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Castres 16 - 8 Stade Français</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Racing 92 17 - 20 Montpellier</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Bayonne 27 - 31 Lyon</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Toulouse 38 - 33 Perpignan</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">Toulon 41 - 20 Pau</div>
-      </div>
-    </div>
-    <div style="font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px;">Dimanche 25 octobre</div>
-    <div class="club-row">
-      <div class="club-flag">🏉</div>
-      <div style="flex:1;">
-        <div class="club-name">La Rochelle 19 - 25 Bordeaux-Bègles</div>
-      </div>
-    </div>
-  </div>
+    <p class="sec" id="t14-res-title"></p>
+    <div class="card" id="t14-results"></div>
 
-  <p class="sec">📊 Classement Top 14 (après J7)</p>
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--border);font-size:10px;color:var(--muted2);text-transform:uppercase;letter-spacing:.04em;font-weight:700;">
-      <div style="width:20px;">#</div>
-      <div style="flex:1;">Club</div>
-      <div style="width:52px;text-align:right;">G-N-P</div>
-      <div style="width:34px;text-align:right;">+/-</div>
-      <div style="width:46px;text-align:right;">Pts</div>
-    </div>
-    <div class="club-row"><div style="width:20px;font-weight:800;color:var(--gold);">1</div><div style="flex:1;">Stade Toulousain (Toulouse)</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">6-0-1</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+78</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">28 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;color:var(--gold);">2</div><div style="flex:1;">Union Bordeaux-Bègles</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">5-0-2</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+70</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">23 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">3</div><div style="flex:1;">Section Paloise (Pau)</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">5-0-2</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+37</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">22 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">4</div><div style="flex:1;">Stade Rochelais (La Rochelle)</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">4-0-3</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+3</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">18 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">5</div><div style="flex:1;">LOU Rugby (Lyon)</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">4-0-3</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-5</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">18 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">6</div><div style="flex:1;">Aviron Bayonnais</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">4-0-3</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-28</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">18 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">7</div><div style="flex:1;">Montpellier Hérault Rugby</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">4-0-3</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+44</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">18 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">8</div><div style="flex:1;">RC Toulon</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">3-0-4</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">+21</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">17 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">9</div><div style="flex:1;">Stade Français Paris</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">3-0-4</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-19</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">14 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">10</div><div style="flex:1;">USA Perpignan</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">3-0-4</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-38</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">14 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">11</div><div style="flex:1;">Castres Olympique</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">3-0-4</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-19</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">13 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;">12</div><div style="flex:1;">ASM Clermont</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">2-0-5</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-30</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">12 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;color:var(--red);">13</div><div style="flex:1;">Racing 92</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">2-0-5</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-56</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">11 pts</div></div>
-    <div class="club-row"><div style="width:20px;font-weight:800;color:var(--red);">14</div><div style="flex:1;">RC Vannes</div><div style="width:52px;text-align:right;font-size:12px;color:var(--muted);">1-0-6</div><div style="width:34px;text-align:right;font-size:12px;color:var(--muted);">-58</div><div style="width:46px;text-align:right;font-size:12px;font-weight:700;">5 pts</div></div>
-    <div style="font-size:11px;color:var(--muted2);margin-top:8px;">G-N-P : gagnés-nuls-perdus · +/- : différence de points</div>
-  </div>
+    <p class="sec" id="t14-rank-title"></p>
+    <div class="card" id="t14-rank"></div>
 
-  <p class="sec">📰 Fil d'actualité</p>
+    <p class="sec" id="t14-next-title"></p>
+    <div class="card" id="t14-next"></div>
 
-  <div class="card" style="border-color:rgba(201,168,76,.3);">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🔄</span>
-      <div style="font-size:13px;font-weight:800;">Dernière ligne droite du mercato</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">À une semaine de la reprise, gros mouvement : <strong style="color:var(--text);">François Cros</strong> (3ᵉ ligne, champion en titre) quitte Toulouse pour Lyon (3 ans), et <strong style="color:var(--text);">Léon Darricarrère</strong> (centre) part de Clermont pour Toulon (3 ans). Vannes, tout juste promu, recrute le 2ᵉ ligne Fabrice Metz en provenance... de Paris.</div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🎽</span>
-      <div style="font-size:13px;font-weight:800;">Dernier amical avant la reprise</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">Le RC Toulon a disputé son unique match de préparation à Issoire face à Clermont, dernière répétition avant d'attaquer la saison à Bayonne le 5 septembre.</div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🏆</span>
-      <div style="font-size:13px;font-weight:800;">XV type de la saison 2025-26 (voté par les supporters)</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">La LNR a dévoilé le XV type élu par les supporters : le champion toulousain y est largement représenté... mais Antoine Dupont n'en fait pas partie.</div>
-  </div>
-
-  <div class="card" style="border-color:rgba(201,168,76,.2);">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🔴⚫</span>
-      <div style="font-size:13px;font-weight:800;">Top 14 — Mercato Toulouse</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">Le champion en titre muscle son groupe avant la reprise : Tommaso Menoncello (Italie) signé jusqu'en 2029, Teddy Thomas et Georges-Henri Colombe arrivés de La Rochelle.</div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">⚫🔴</span>
-      <div style="font-size:13px;font-weight:800;">Top 14 — Mercato UBB</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">Champion d'Europe en titre mais absent de la dernière phase finale du Top 14, Bordeaux-Bègles a présenté ses 6 recrues pour 2026-27, dont le centre Dan du Plessis.</div>
-  </div>
-
-  <div class="card" style="border-color:rgba(201,168,76,.3);">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">💥</span>
-      <div style="font-size:13px;font-weight:800;">Le champion en titre chute d'entrée</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">Toulouse, quadruple champion en titre, s'est incliné 30-27 à La Rochelle pour l'ouverture de la saison — un scénario totalement inverse à celui de la finale 2026.</div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🎯</span>
-      <div style="font-size:13px;font-weight:800;">Surprise à Montpellier</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">La Section Paloise est allée s'imposer 27-19 chez le vice-champion Montpellier dès la J1, l'une des principales surprises du week-end.</div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span style="font-size:16px;">🌟</span>
-      <div style="font-size:13px;font-weight:800;">Vannes lance son aventure en Top 14</div>
-    </div>
-    <div style="font-size:13px;color:var(--muted);line-height:1.6;">Pour son tout premier match dans l'élite, le promu breton s'est incliné 29-20 à Castres — encourageant malgré la défaite.</div>
-  </div>
-
-  <p class="sec">📈 Le mouvement de l'intersaison</p>
-  <div class="card">
-    <div class="club-row">
-      <div class="club-flag">⬆️</div>
-      <div style="flex:1;">
-        <div class="club-name">RC Vannes</div>
-        <div class="club-meta">Champion de Pro D2 2025-26 — promu en Top 14</div>
-      </div>
-      <span class="pill pill-promu">PROMU</span>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏆</div>
-      <div style="flex:1;">
-        <div class="club-name">Stade Toulousain</div>
-        <div class="club-meta">25ᵉ Bouclier de Brennus, vainqueur de Montpellier (28-20)</div>
-      </div>
-      <span class="pill pill-champ">CHAMPION</span>
-    </div>
-  </div>
-
-  <p class="sec">📅 Journée 8 — samedi 31 octobre & dimanche 1ᵉʳ novembre</p>
-  <div class="card">
-    <div style="font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">Samedi 31 octobre</div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Clermont – Racing 92</div>
-        <div class="club-meta">14h30 · Canal+ Sport 360</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Bordeaux-Bègles – Bayonne</div>
-        <div class="club-meta">16h35 · Canal+ Live</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Lyon – Vannes</div>
-        <div class="club-meta">16h35 · Canal+ Live</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Montpellier – Castres</div>
-        <div class="club-meta">16h35 · Canal+ Live</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Stade Français – La Rochelle</div>
-        <div class="club-meta">16h35 · Canal+ Live</div>
-      </div>
-    </div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Perpignan – Toulon</div>
-        <div class="club-meta">21h00 · Canal+</div>
-      </div>
-    </div>
-    <div style="font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px;">Dimanche 1ᵉʳ novembre</div>
-    <div class="club-row">
-      <div class="club-flag">🏟️</div>
-      <div style="flex:1;">
-        <div class="club-name">Pau – Toulouse</div>
-        <div class="club-meta">21h05 · Canal+</div>
-      </div>
-    </div>
+    <div id="t14-source" style="font-size:11px;color:var(--muted2);line-height:1.6;margin:4px 2px 12px;"></div>
   </div>
 </div>
+
+<script src="top14-logic.js"></script>
+<script>
+(function () {
+  var L = window.Top14Logic;
+  var $ = function (id) { return document.getElementById(id); };
+  var data = null, timer = null;
+
+  function el(tag, css, text) {
+    var e = document.createElement(tag);
+    if (css) e.style.cssText = css;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function row(cls) { var d = document.createElement("div"); d.className = cls; return d; }
+
+  function showStatus(kind, title, text) {
+    var box = $("t14-status"); box.textContent = "";
+    if (!kind) return;
+    var c = row("card");
+    c.style.borderColor = kind === "error" ? "rgba(179,38,30,.6)" : "rgba(201,168,76,.4)";
+    c.appendChild(el("div", "font-size:13px;font-weight:800;margin-bottom:4px;", title));
+    c.appendChild(el("div", "font-size:13px;color:var(--muted);line-height:1.6;", text));
+    box.appendChild(c);
+  }
+
+  function renderFreshness() {
+    if (!data) return;
+    var f = L.freshness(data, new Date());
+    if (f.code === "ok") showStatus(null);
+    else showStatus("warn", f.code === "stale" ? "Mise à jour en attente" : "Journée en cours", f.message);
+  }
+
+  function render() {
+    var v = L.validateData(data);
+    if (!v.ok) { unavailable("Les données reçues ne passent pas le contrôle d'intégrité. Aucun classement ni résultat n'est affiché."); return; }
+    $("t14-content").hidden = false;
+    var r = data.round, st = data.standings;
+    $("t14-badge").textContent = "🏉 J" + r + " TERMINÉE";
+    $("t14-hero-label").textContent = "📊 Journée " + r;
+    $("t14-hero-title").textContent = "Classement après " + r + " journées";
+    $("t14-hero-sub").textContent = "Saison " + data.season;
+    var stats = $("t14-stats"); stats.textContent = "";
+    [[st[0], "1ᵉʳ"], [st[1], "2ᵉ"], [st[2], "3ᵉ"], [st[st.length - 1], st.length + "ᵉ"]].forEach(function (x) {
+      var b = row("stat-box");
+      b.appendChild(el("div", null, x[0].pts + " pts")).className = "stat-val";
+      b.appendChild(el("div", null, x[0].club + ", " + x[1])).className = "stat-lbl";
+      stats.appendChild(b);
+    });
+
+    $("t14-res-title").textContent = "🏉 Résultats — Journée " + r;
+    var res = $("t14-results"); res.textContent = "";
+    data.results.forEach(function (m) {
+      var cr = row("club-row"); cr.appendChild(el("div", null, "🏉")).className = "club-flag";
+      var w = el("div", "flex:1;"); w.appendChild(el("div", null, m.home + " " + m.homeScore + " - " + m.awayScore + " " + m.away)).className = "club-name";
+      cr.appendChild(w); res.appendChild(cr);
+    });
+
+    $("t14-rank-title").textContent = "📊 Classement Top 14 (après J" + r + ")";
+    var rk = $("t14-rank"); rk.textContent = "";
+    var head = el("div", "display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--border);font-size:10px;color:var(--muted2);text-transform:uppercase;letter-spacing:.04em;font-weight:700;");
+    [["#", "width:20px;"], ["Club", "flex:1;"], ["G-N-P", "width:52px;text-align:right;"], ["Bonus", "width:38px;text-align:right;"], ["+/-", "width:40px;text-align:right;"], ["Pts", "width:36px;text-align:right;"]].forEach(function (c) { head.appendChild(el("div", c[1], c[0])); });
+    rk.appendChild(head);
+    st.forEach(function (t) {
+      var cr = row("club-row");
+      var color = t.rank <= 2 ? "color:var(--gold);" : (t.rank >= 13 ? "color:var(--red);" : "");
+      cr.appendChild(el("div", "width:20px;font-weight:800;" + color, String(t.rank)));
+      cr.appendChild(el("div", "flex:1;min-width:0;font-weight:600;", t.club));
+      cr.appendChild(el("div", "width:52px;text-align:right;font-size:12px;color:var(--muted);", t.w + "-" + t.d + "-" + t.l));
+      cr.appendChild(el("div", "width:38px;text-align:right;font-size:12px;color:var(--muted);", String(t.bonus)));
+      cr.appendChild(el("div", "width:40px;text-align:right;font-size:12px;color:var(--muted);", (t.diff > 0 ? "+" : "") + t.diff));
+      cr.appendChild(el("div", "width:36px;text-align:right;font-weight:800;", String(t.pts)));
+      rk.appendChild(cr);
+    });
+    rk.appendChild(el("div", "font-size:11px;color:var(--muted2);margin-top:8px;", "G-N-P : gagnés-nuls-perdus · Bonus : points de bonus · +/- : différence de points"));
+
+    var nxt = $("t14-next"); nxt.textContent = "";
+    var matches = data.next && data.next.matches ? data.next.matches : [];
+    if (!matches.length) {
+      $("t14-next-title").textContent = "📅 Prochaine journée";
+      nxt.appendChild(el("div", "font-size:13px;color:var(--muted);", "Calendrier de la prochaine journée pas encore publié."));
+    } else {
+      $("t14-next-title").textContent = "📅 Journée " + data.next.round + " — prochaines rencontres";
+      L.groupByDay(matches).forEach(function (g, i) {
+        nxt.appendChild(el("div", "font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:" + (i ? "14px" : "0") + " 0 8px;", g.label));
+        g.matches.forEach(function (m) {
+          var cr = row("club-row"); cr.appendChild(el("div", null, "🏟️")).className = "club-flag";
+          var w = el("div", "flex:1;");
+          w.appendChild(el("div", null, m.home + " – " + m.away)).className = "club-name";
+          w.appendChild(el("div", null, m.time + (m.tv ? " · " + m.tv : ""))).className = "club-meta";
+          cr.appendChild(w); nxt.appendChild(cr);
+        });
+      });
+    }
+
+    var upd = new Date(data.updatedAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    var src = $("t14-source"); src.textContent = "Source : " + data.source.name + " · données mises à jour le " + upd + ".";
+    renderFreshness();
+  }
+
+  function unavailable(reason) {
+    $("t14-content").hidden = true;
+    $("t14-badge").textContent = "🏉 INDISPONIBLE";
+    showStatus("error", "Données sportives indisponibles", reason + " Réessayez plus tard.");
+  }
+
+  function load() {
+    fetch("data/top14.json?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { data = d; render(); })
+      .catch(function () {
+        if (!data) unavailable("Le fichier de données n'a pas pu être chargé.");
+        else renderFreshness();
+      });
+  }
+
+  load();
+  timer = setInterval(function () { if (!document.hidden) { load(); } }, 10 * 60000);
+})();
+</script>
 
 </body>
 </html>
