@@ -23,13 +23,13 @@
 <script src="auth-logic.js"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
-<script src="nutrition-logic.js?v=3.3.83"></script>
-<script src="nutrition-ui.js?v=3.3.83"></script>
-<script src="performance-ui.js?v=3.3.83"></script>
-<link rel="stylesheet" href="performance.css?v=3.3.83">
-<script src="piliers-logic.js"></script>
-<script src="piliers-ui.js"></script>
-<link rel="stylesheet" href="piliers.css">
+<script src="nutrition-logic.js?v=3.3.84"></script>
+<script src="nutrition-ui.js?v=3.3.84"></script>
+<script src="performance-ui.js?v=3.3.84"></script>
+<link rel="stylesheet" href="performance.css?v=3.3.84">
+<script src="piliers-logic.js?v=3.3.84"></script>
+<script src="piliers-ui.js?v=3.3.84"></script>
+<link rel="stylesheet" href="piliers.css?v=3.3.84">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -1125,18 +1125,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
     <div id="scores-mod-content"><div class="loading">Chargement...</div></div>
   </div>
 
-  <!-- TDF MODULE -->
-  <div id="module-tdf_mod" style="display:none;">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;margin-top:8px;">
-      <button onclick="backToModules()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">←</button>
-      <div style="font-size:16px;font-weight:700;color:var(--text);">🚴 Tour de France 2026</div>
-    </div>
-    <a href="tdf2026.html" target="_blank" class="tdf-open" style="display:flex;margin-bottom:12px;">🚴 Ouvrir l'app complète</a>
-    <div style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:16px;font-size:13px;color:var(--muted);line-height:1.8;">
-      📅 4–26 juillet 2026<br>🏁 Départ : Barcelone<br>🏔 21 étapes · 3 333 km<br>⛰ Double Alpe d'Huez · Galibier
-    </div>
-  </div>
-
   <!-- CdM MODULE -->
   <div id="module-cdm_mod" style="display:none;">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;margin-top:8px;">
@@ -1363,7 +1351,7 @@ function initFirebase() {
 const STORAGE_KEY = "legeneral_state_v2";
 let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || {
   name: null, avatar: "🧑", groupCode: null, groupName: null, isAdmin: false, isSuperAdmin: false,
-  widgets: { meteo:true, env:true, sports:true, podcasts:true, tdf:true },
+  widgets: { meteo:true, env:true, sports:true, podcasts:true },
   teamIds: ["133604","133919","133601"],
   podcastIds: ["judoka","gdiy","thinker"],
   annivs: [], events: [], mur: [], diner: {}
@@ -1425,7 +1413,6 @@ const ALL_PODCASTS = [
 const WIDGET_DEFS = [
   { id:"env",      name:"Qualité de l'air",    desc:"Indice AQI Paris",                    emoji:"🌿" },
   { id:"actu",     name:"Actualités",          desc:"Fils d'infos à la carte",             emoji:"📰" },
-  { id:"tdf",      name:"Tour de France 2026", desc:"App complète",                        emoji:"🚴" },
   { id:"cdm",      name:"Coupe du Monde 2026", desc:"App complète USA/Canada/Mexique",     emoji:"🏆" },
   { id:"rugby",    name:"Top 14",    desc:"Classement, résultats, prochaines rencontres", emoji:"🏉" },
   { id:"bloomington", name:"Sports Bloomington", desc:"IU Hoosiers & Indiana Pacers",       emoji:"🏀" },
@@ -2299,7 +2286,6 @@ function renderWidgetsZone() {
   }
   // Widget Actualités retiré de l'accueil — accessible via l'onglet Média dédié
   const sportApps = [
-    {id:"tdf",   emoji:"🚴", nom:"Tour de France 2026",    sub:"4–26 juillet",      url:"tdf2026.html",   color:"#ED2939"},
     {id:"cdm",   emoji:"⚽", nom:"Coupe du Monde 2026",    sub:"🇪🇸 Championne du monde",     url:"cdm2026.html",   color:"#34C77B"},
     {id:"rugby", emoji:"🏉", nom:"Top 14",       sub:"Classement & résultats",    url:"rugby2026.html", color:"#C9A84C"},
     {id:"bloomington", emoji:"🏀", nom:"Sports Bloomington", sub:"🏆 IU champions NCAAF",    url:"bloomington2026.html", color:"#C9A84C"},
@@ -2898,7 +2884,6 @@ const ALL_MODULES = [
   { id:"cine",    name:"Ciné & Spectacles",  desc:"Avis du groupe",               emoji:"🎬", color:"#E8384F", theme:"culture" },
   { id:"lecture", name:"Lectures",           desc:"Recommandations du groupe",    emoji:"📚", color:"#34C77B", theme:"culture" },
   { id:"scores",  name:"Scores live",        desc:"Résultats de tes équipes",     emoji:"⚽", color:"#F5874A", theme:"sport"   },
-  { id:"tdf_mod", name:"Tour de France",     desc:"App TDF 2026",                 emoji:"🚴", color:"#C9A84C", theme:"sport"   },
   { id:"cdm_mod", name:"Coupe du Monde",     desc:"App CdM 2026 — 8es de finale",  emoji:"⚽", color:"#34C77B", theme:"sport"   },
   { id:"rugby_mod", name:"Top 14",           desc:"Classement & résultats",              emoji:"🏉", color:"#C9A84C", theme:"sport"   },
 ];
@@ -3341,7 +3326,7 @@ function openModule(id) {
   if (id==="quiz") { setTimeout(initQuiz, 50); return; }
   if (id==="cine") { setTimeout(initCine, 50); return; }
   if (id==="lecture") { setTimeout(initLecture, 50); return; }
-  if (id==="tdf_mod" || id==="cdm_mod" || id==="rugby_mod") {} // HTML statique
+  if (id==="cdm_mod" || id==="rugby_mod") {} // HTML statique
 }
 
 function backToModules() {
@@ -5718,7 +5703,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.3.83";
+const APP_VERSION = "3.3.84";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;

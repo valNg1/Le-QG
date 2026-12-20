@@ -9,6 +9,7 @@ test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
  assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
  assert.doesNotMatch(html,/Transports IDF|transport-card/);
+ assert.doesNotMatch(html,/tdf2026\.html|module-tdf_mod|id:\s*"tdf"|tdf:true/);
  assert.match(html,/Qualité de l'air/);
  assert.match(html,/PiliersUI\.mount\(root,/);
 });
@@ -68,6 +69,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  });
  await page.goto(origin);
  await page.getByRole('heading',{name:'Mes quatre piliers'}).waitFor();
+ const nav=page.getByRole('navigation',{name:'Les quatre piliers'});
+ assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Nutrition','Mobilité','Mental']);
+ assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),'fixed');
+ assert.equal(await page.locator('.bottom-nav').isVisible(),false);
+
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
  await page.getByRole('button',{name:'Semaine',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Semaine',exact:true}).getAttribute('aria-pressed'),'true');

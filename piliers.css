@@ -7,8 +7,8 @@ body.lg-at-home .bottom-nav{display:none}
 #lg-cockpit{font-size:14px;line-height:1.4;color:#f1f3f5;--lg-panel:#1d2123;--lg-edge:#34383c}
 #lg-cockpit button,#lg-legacy .lg-other button{font:inherit;background:#262a2d;color:#eef3f6;border:1px solid #404548;border-radius:9px;min-height:42px;padding:6px 8px;cursor:pointer}
 #lg-cockpit button:focus-visible,#lg-cockpit summary:focus-visible{outline:2px solid #f1f3f5;outline-offset:2px}
-#lg-cockpit .lg-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin-bottom:9px}
-#lg-cockpit .lg-tabs button{font-size:clamp(10px,2.7vw,12px);padding:4px 1px}
+#lg-cockpit .lg-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,430px);z-index:110;background:#15191c;border-top:1px solid #41464a;padding:6px 6px calc(7px + env(safe-area-inset-bottom,0px))}
+#lg-cockpit .lg-tabs button{font-size:clamp(10px,2.7vw,12px);padding:4px 1px;min-height:44px}
 #lg-cockpit [aria-current=page],#lg-cockpit [aria-pressed=true]{background:#e2eee8;color:#18251e;font-weight:700}
 #lg-cockpit h2{font-size:24px;letter-spacing:-.03em}
 #lg-cockpit h3{font-size:17px}
