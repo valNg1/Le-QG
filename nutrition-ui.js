@@ -75,15 +75,20 @@
    ${model.target===null?'':`<div class="pn-chart-legend"><i></i><span>Repère de comparaison · 100 %</span></div>`}
    <p class="pd-help">${note} — = non renseigné.</p>`;
  }
- function mount(el,{date,store,valid:parentValid,onBusy}){
+ function mount(el,{date,store,valid:parentValid,onBusy,compact=false}){
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
+  const quickTypes=[['Petit-déjeuner','Petit déjeuner'],['Déjeuner','Déjeuner'],['En-cas','Collation'],['Dîner','Dîner']];
   el.innerHTML=`
    <section class="pn-panel" aria-label="Repas et apports du jour">
     <h4>Mes apports du jour</h4>
+    ${compact?`<button id="pn-quick" type="button" class="pd-primary" aria-expanded="false" aria-controls="pn-quick-types">📷 Prendre une photo</button>
+    <div id="pn-quick-types" class="pn-quick-types" hidden role="group" aria-label="Quel repas ?">
+      <p>Quel repas ?</p>${quickTypes.map(([label,type])=>`<button type="button" class="pd-secondary" data-meal-type="${esc(type)}">${esc(label)}</button>`).join('')}
+    </div>`:''}
     <div id="pn-chart" class="pn-chart" aria-live="polite"></div>
-    <div id="pn-totals" class="pn-metrics" aria-live="polite"></div>
+    <div id="pn-totals" class="pn-metrics" aria-live="polite"${compact?' hidden':''}></div>
     <details class="pn-references" id="pn-reference-settings"><summary>Repère du graphique</summary>
       <label>Comparer à<select form="pd-meal-form" id="pn-reference-mode"><option value="none">Sans repère · grammes</option><option value="workshop">Exemple atelier sportif · 73 kg</option><option value="custom">Mes repères personnels</option></select></label>
       <p class="pd-help">L’exemple retrace les chiffres de l’atelier, sans calcul individuel. Pour tes repères personnels, utilise les valeurs définies avec un professionnel si besoin ; aucune cible ne t’est imposée.</p>
@@ -92,14 +97,14 @@
       <p class="pd-message" id="pn-reference-message" role="status"></p>
     </details>
     <p class="pd-help">Totaux des repas et boissons déclarés, pas de l’alimentation complète si des valeurs manquent.</p>
-    <details class="pn-references"><summary>Repères de l’atelier de Sébastien Calloud</summary>
+    <details class="pn-references"${compact?' hidden':''}><summary>Repères de l’atelier de Sébastien Calloud</summary>
      <p class="pd-help">Préparateur physique ACBB · atelier longévité, contextualisé pour des sportifs. Synthèse ADM à faire relire par l’intervenant.</p>
      <dl><div><dt>Protéines</dt><dd>1,5–2 g/kg/j selon l’entraînement</dd></div><div><dt>Glucides</dt><dd>Environ 4 g/kg/j selon l’activité</dd></div><div><dt>Lipides</dt><dd>0,8–1 g/kg/j</dd></div><div><dt>Fibres</dt><dd>Environ 30 g/j (adulte)</dd></div></dl>
      <p>Répartir les protéines entre les repas, varier les sources (dont végétales et poissons gras), boire régulièrement et prendre le temps de manger.</p>
      <p class="pd-help">Ces chiffres retracent l’atelier sportif ; ils ne constituent pas une cible individuelle ou universelle. Les besoins varient selon l’activité et la santé. À titre de comparaison, l’<a href="https://www.anses.fr/fr/content/les-proteines" target="_blank" rel="noopener noreferrer">Anses</a> indique une référence de 0,83 g/kg/j chez l’adulte en bonne santé, avec des repères spécifiques pour les personnes très actives. Aucun objectif chiffré n’est appliqué automatiquement ici.</p>
     </details>
-    <div class="pn-header"><h4>Journal des repas</h4><button type="button" class="pd-secondary" id="pn-add">+ Repas / boisson</button></div>
-    <div id="pn-list"></div>
+    <div class="pn-header"${compact?' hidden':''}><h4>Journal des repas</h4><button type="button" class="pd-secondary" id="pn-add">+ Repas / boisson</button></div>
+    <div id="pn-list"${compact?' hidden':''}></div>
     <div id="pn-editor" class="pn-editor" hidden>
       <h4 id="pn-editor-title">Déclarer un repas</h4>
       <label>Moment<select form="pd-meal-form" id="pn-type">${N.TYPES.map(t=>'<option>'+esc(t)+'</option>').join('')}</select></label>
@@ -107,6 +112,7 @@
       <div class="pn-camera"><label for="pn-camera-file">📷 Prendre une photo</label><input id="pn-camera-file" form="pd-meal-form" type="file" accept="image/*" capture="environment"><label for="pn-gallery-file">Choisir une image</label><input id="pn-gallery-file" form="pd-meal-form" type="file" accept="image/*"></div>
       <div id="pn-preview" hidden></div><p id="pn-photo-state" class="pd-help"></p>
       <button type="button" class="pd-secondary" id="pn-remove-photo" hidden>Retirer la photo</button>
+      ${compact?'<p class="pd-help">La photo seule ne modifie pas les apports. Renseigne les grammes connus pour alimenter le graphique.</p>':''}
       <p class="pd-help">Photo facultative, conservée dans ton espace privé. Les chiffres ci-dessous correspondent à la portion consommée ; laisse vide si tu ne sais pas.</p>
       <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
       <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation personnelle</option></select></label>
@@ -147,15 +153,16 @@
    finally{if(valid())lock(false);}
   });
   function showPhoto(data){const box=$('preview');box.replaceChildren();box.hidden=!data;if(data){const image=document.createElement('img');image.alt='Photo du repas sélectionnée';image.src=data;box.append(image);}}
-  function open(row){
+  function open(row,quickType){
    if(!valid()||busy||!loaded)return;
    if(dirty&&!confirm('Abandonner la saisie de repas en cours ?'))return;
    editing=row||null;draftId=row?.id||crypto.randomUUID();photo=undefined;photoToken++;dirty=false;
    $('editor').hidden=false;$('editor-title').textContent=row?'Modifier le repas':'Déclarer un repas';
-   $('type').value=row?.type||'Déjeuner';$('name').value=row?.name||'';$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
+   $('type').value=row?.type||quickType||'Déjeuner';$('name').value=row?.name||quickType||'';$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
    for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
    $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
-   $('name').focus();
+   if(!quickType)$('name').focus();
+   return true;
   }
   function reset(){editing=null;draftId=null;photo=undefined;photoToken++;dirty=false;$('editor').hidden=true;showPhoto(null);}
   const events=el.querySelector('.pn-panel');
@@ -163,6 +170,22 @@
   events.addEventListener('change',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
   events.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();}});
   $('add').addEventListener('click',()=>open(null));
+  if(compact){
+   function showTypes(show,focus=false){
+    $('quick-types').hidden=!show;
+    $('quick').setAttribute('aria-expanded',String(show));
+    if(focus)$('quick-types').querySelector('button').focus();
+   }
+   $('quick').addEventListener('click',()=>{if(valid()&&!busy&&loaded){const show=$('quick-types').hidden;showTypes(show,show);}});
+   $('quick-types').addEventListener('click',e=>{
+    const button=e.target.closest('button[data-meal-type]');
+    if(!button||!open(null,button.dataset.mealType))return;
+    showTypes(false);
+    // Garder le clic natif dans le geste utilisateur, notamment sur Safari iOS.
+    $('camera-file').click();
+    $('editor').scrollIntoView({block:'nearest'});
+   });
+  }
   $('cancel').addEventListener('click',()=>{if(!dirty||confirm('Abandonner cette saisie ?'))reset();});
   for(const key of ['camera-file','gallery-file'])$(key).addEventListener('change',async e=>{
    const file=e.target.files[0];if(!file||busy||!valid())return;const token=++photoToken;lock(true);message('Compression locale de la photo…');

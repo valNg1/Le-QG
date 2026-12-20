@@ -23,10 +23,10 @@
 <script src="auth-logic.js"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
-<script src="nutrition-logic.js?v=3.3.82"></script>
-<script src="nutrition-ui.js?v=3.3.82"></script>
-<script src="performance-ui.js?v=3.3.82"></script>
-<link rel="stylesheet" href="performance.css?v=3.3.82">
+<script src="nutrition-logic.js?v=3.3.83"></script>
+<script src="nutrition-ui.js?v=3.3.83"></script>
+<script src="performance-ui.js?v=3.3.83"></script>
+<link rel="stylesheet" href="performance.css?v=3.3.83">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -185,14 +185,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 .aqi-desc{font-size:16px;color:var(--muted)}
 .aqi-bar{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:8px}
 .aqi-fill{height:100%;border-radius:2px;transition:width .5s}
-.transport-lines{display:flex;flex-direction:column;gap:6px}
-.t-line{display:flex;align-items:center;gap:8px}
-.t-badge{width:28px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;flex-shrink:0}
-.t-name{font-size:16px;color:var(--text);flex:1;font-weight:500}
-.t-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
-.t-green{background:var(--green);box-shadow:0 0 6px rgba(52,199,123,.5)}
-.t-orange{background:var(--orange);box-shadow:0 0 6px rgba(245,135,74,.5)}
-.t-ts{font-size:15px;color:var(--muted);margin-top:8px}
 /* sports carrousel */
 .sports-wrap{position:relative;overflow:hidden;border-radius:var(--r);touch-action:pan-y}
 .sports-track{display:flex;transition:transform .3s cubic-bezier(.25,.46,.45,.94)}
@@ -669,7 +661,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div id="anniv-strips"></div>
   <div id="events-list"></div>
 
-  <!-- BLOC 4 : WIDGETS PERSO -->
+  <!-- BLOC 4 : NUTRITION ET WIDGETS PERSO -->
+  <div id="home-nutrition-root"></div>
   <div id="widgets-zone"></div>
 
 </div>
@@ -1355,7 +1348,7 @@ function initFirebase() {
 const STORAGE_KEY = "legeneral_state_v2";
 let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || {
   name: null, avatar: "🧑", groupCode: null, groupName: null, isAdmin: false, isSuperAdmin: false,
-  widgets: { meteo:true, env:true, transport:true, sports:true, podcasts:true, tdf:true },
+  widgets: { meteo:true, env:true, sports:true, podcasts:true, tdf:true },
   teamIds: ["133604","133919","133601"],
   podcastIds: ["judoka","gdiy","thinker"],
   annivs: [], events: [], mur: [], diner: {}
@@ -1416,7 +1409,6 @@ const ALL_PODCASTS = [
 
 const WIDGET_DEFS = [
   { id:"env",      name:"Qualité de l'air",    desc:"Indice AQI Paris",                    emoji:"🌿" },
-  { id:"transport",name:"Transports IDF",      desc:"RER A, Ligne L, Métro 1, 4",         emoji:"🚇" },
   { id:"actu",     name:"Actualités",          desc:"Fils d'infos à la carte",             emoji:"📰" },
   { id:"tdf",      name:"Tour de France 2026", desc:"App complète",                        emoji:"🚴" },
   { id:"cdm",      name:"Coupe du Monde 2026", desc:"App complète USA/Canada/Mexique",     emoji:"🏆" },
@@ -1492,6 +1484,7 @@ function startApp() {
   safe(renderEvents, "renderEvents");
   safe(renderAnnivStrips, "renderAnnivStrips");
   safe(renderWidgetsZone, "renderWidgetsZone");
+  if (document.getElementById("view-accueil").classList.contains("active")) safe(mountHomeNutrition, "mountHomeNutrition");
   safe(renderGroupe, "renderGroupe");
   safe(renderMurWho, "renderMurWho");
   safe(renderMurList, "renderMurList");
@@ -1585,6 +1578,11 @@ document.querySelectorAll(".nav-btn[data-view]").forEach(btn => {
 });
 
 function showView(id) {
+  if (id !== "accueil" && homeNutrition) {
+    if (homeNutrition.isBusy()) return;
+    if (homeNutrition.isDirty() && !confirm("Quitter l’accueil sans enregistrer la saisie nutrition ?")) return;
+    closeHomeNutrition();
+  }
   if (id === "accueil") { setTimeout(clearDinerNotif, 1500); }
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const viewEl = document.getElementById("view-"+id);
@@ -1596,6 +1594,7 @@ function showView(id) {
   if (id==="postit") { backToPostit(); renderPostitHome(); }
   if (id!=="sante") { stopEquilibre(); window.PerformanceUI?.close(); }
   if (id==="sante") { backToSante(); renderSanteHome(); }
+  if (id==="accueil") mountHomeNutrition();
   if (id==="media") { backToMedia(); renderMediaHome(); renderFilsPicker("media-fils-picker", "Coche les sources à afficher :"); }
 }
 
@@ -2238,14 +2237,28 @@ function renderAnnivStrips() {
 // ════════════════════════════════════════════
 let sportsCache = null, podcastsCache = null, airCache = null;
 
+let homeNutrition = null;
+function closeHomeNutrition() {
+  homeNutrition?.close();
+  homeNutrition = null;
+}
+function mountHomeNutrition() {
+  if (homeNutrition || !db || !window.NutritionUI) return;
+  const root = document.getElementById("home-nutrition-root");
+  const uid = eqUid();
+  if (!root || !uid || !state.groupCode) return;
+  const date = HealthLogic.lastDays(new Date(), 1)[0];
+  const store = NutritionUI.createStore(db, firebase.firestore.FieldPath.documentId(), uid, eqUid);
+  homeNutrition = NutritionUI.mount(root, {date, store, valid:()=>eqUid()===uid, onBusy:()=>{}, compact:true});
+}
+
 function renderWidgetsZone() {
   const zone = document.getElementById("widgets-zone");
   if(!zone) return;
   let html = "";
-  if(state.widgets.env||state.widgets.transport) {
-    html += `<p class="sec">Environnement & Transport</p><div class="info-row">`;
-    if(state.widgets.env) html += `<div class="info-card" id="air-card"><div class="info-label">Qualité de l'air</div><div class="skel" style="width:50px;height:28px;border-radius:6px;margin-bottom:6px;"></div><div class="skel" style="width:80px;height:10px;"></div></div>`;
-    if(state.widgets.transport) html += `<div class="info-card" id="transport-card"><div class="info-label">Transports IDF</div><div class="transport-lines" id="transport-lines"><div class="skel" style="height:18px;border-radius:4px;margin-bottom:6px;"></div><div class="skel" style="height:18px;border-radius:4px;"></div></div></div>`;
+  if(state.widgets.env) {
+    html += `<p class="sec">Environnement</p><div class="info-row">`;
+    html += `<div class="info-card" id="air-card"><div class="info-label">Qualité de l'air</div><div class="skel" style="width:50px;height:28px;border-radius:6px;margin-bottom:6px;"></div><div class="skel" style="width:80px;height:10px;"></div></div>`;
     html += `</div>`;
   }
   // Widget Actualités retiré de l'accueil — accessible via l'onglet Média dédié
@@ -2270,7 +2283,6 @@ function renderWidgetsZone() {
   zone.innerHTML = html;
   if(state.widgets.taches) renderTaches();
   if(state.widgets.env) fetchAirQuality();
-  if(state.widgets.transport) renderTransport();
 }
 
 // ── Air ──
@@ -2289,25 +2301,6 @@ async function fetchAirQuality() {
     const el = document.getElementById("air-card");
     if(el) el.innerHTML = `<div class="info-label">Qualité de l'air · Paris</div><div class="aqi-val" style="color:${color}">${aqi}</div><div class="aqi-desc">${desc}</div><div style="font-size:10px;color:var(--muted)">PM2.5 : ${data.current.pm2_5?.toFixed(1)} µg/m³</div><div class="aqi-bar"><div class="aqi-fill" style="width:${Math.min(100,aqi)}%;background:${color}"></div></div>`;
   } catch(e) {}
-}
-
-// ── Transport ──
-function renderTransport() {
-  const lines = [
-    {badge:"A",bg:"#E2231A",fg:"#fff",name:"RER A"},
-    {badge:"L",bg:"#6E4B7B",fg:"#fff",name:"Ligne L"},
-    {badge:"1",bg:"#F2A900",fg:"#fff",name:"Métro 1"},
-    {badge:"4",bg:"#9F368B",fg:"#fff",name:"Métro 4"},
-  ];
-  const h = new Date().getHours();
-  const isPeak = (h>=7&&h<=9)||(h>=17&&h<=20);
-  const html = lines.map(l => `<div class="t-line">
-    <div class="t-badge" style="background:${l.bg};color:${l.fg}">${l.badge}</div>
-    <div class="t-name">${l.name}</div>
-    <div class="t-dot ${isPeak&&l.badge==="A"?"t-orange":"t-green"}"></div>
-  </div>`).join("");
-  const el = document.getElementById("transport-card");
-  if(el) el.innerHTML = `<div class="info-label">Transports IDF</div><div class="transport-lines">${html}</div><div class="t-ts">↻ ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</div>`;
 }
 
 // ── Sports ──
@@ -5688,7 +5681,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.3.82";
+const APP_VERSION = "3.3.83";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5992,6 +5985,7 @@ function wireJoinHouseholdForm() {
 // rejoué manuellement après avoir envoyé une demande ou traité une
 // approbation.
 async function handleAuthStateChange(user) {
+  closeHomeNutrition();
   window.PerformanceUI?.close();
   stopEquilibre();
   if (!user) {

@@ -1,0 +1,102 @@
+/* Run with Playwright available: node --test tests/nutrition-home.browser.cjs */
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const http=require('node:http');
+const {chromium,devices}=require('playwright');
+
+test('the real home markup replaces transport, but keeps air quality',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="home-nutrition-root"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
+ assert.doesNotMatch(html,/Transports IDF|transport-card/);
+ assert.match(html,/Qualité de l'air/);
+ assert.match(html,/NutritionUI\.mount\(root,[\s\S]*?compact:true/);
+});
+
+test('from a phone-width nutrition card, choose meal, open rear camera, save and update the chart',async t=>{
+ const server=http.createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const file=path==='/'?'index.html':path.slice(1);
+  if(!/^[a-z0-9._-]+$/i.test(file)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
+  const mime=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'application/octet-stream';
+  res.setHeader('content-type',mime+'; charset=utf-8');
+  return res.end(fs.readFileSync(file));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>server.close());
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({...devices['iPhone 13'],browserName:undefined,serviceWorkers:'block'});
+ page.setDefaultTimeout(5000);
+ const origin='http://127.0.0.1:'+server.address().port;
+ await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+ await page.addInitScript(()=>{
+  localStorage.setItem('legeneral_state_v2',JSON.stringify({name:'Test',onboarded:true,widgets:{env:true},annivs:[],events:[],mur:[],diner:{},teamIds:[],podcastIds:[]}));
+  const auth={currentUser:{uid:'fake-user'},onAuthStateChanged(fn){this.callback=fn;fn(this.currentUser);}};
+  const day=()=>window.HealthLogic.lastDays(new Date(),1)[0];
+  const id='00000000-0000-0000-0000-000000000001';
+  const base='users/fake-user/data/';
+  const meals=new Map();
+  const saved=window.saved=[];
+  const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
+  const list=docs=>({docs,empty:!docs.length,forEach:cb=>docs.forEach(cb)});
+  function ref(path){
+   let start='',end='￿';
+   const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
+    startAt(k){start=k;return r;},endAt(k){end=k;return r;},
+    async set(){}, async update(){},onSnapshot(fn){fn(list([]));return ()=>{};},
+    async get(){
+     if(path==='users/fake-user')return snap('fake-user',{});
+     if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
+     if(path===base+'performance-nutrition-reference')return snap('',{mode:'workshop'});
+     if(path===base.slice(0,-1)){
+      const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
+      const rows=[[NutritionLogic.mealId(day(),id),sample],...meals.entries()].filter(([key])=>key>=start&&key<=end);
+      return list(rows.map(([key,value])=>snap(key,value)));
+     }
+     return {...list([]),...snap('',undefined)};
+    }
+   };return r;
+  }
+  const database={collection:ref,batch(){
+   const ops=[];return {set(r,value){ops.push([r.path,value]);},async commit(){
+    for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);saved.push({path,value});}
+   }};
+  }};
+  const firestore=Object.assign(()=>database,{FieldPath:{documentId:()=> '__name__'},FieldValue:{serverTimestamp:()=>null,arrayUnion:()=>null}});
+  window.firebase={initializeApp(){},auth:()=>auth,firestore};
+ });
+ await page.goto(origin);
+ await page.getByText('Repère de comparaison · 100 %').waitFor();
+ assert.equal(await page.locator('.pn-chart-bar').count(),4);
+ assert.equal(await page.locator('.pn-chart-bar').evaluateAll(bars=>new Set(bars.map(x=>x.style.background)).size),4);
+ assert.equal(await page.locator('#pn-camera-file').getAttribute('capture'),'environment');
+ const photoButton=page.getByRole('button',{name:'Prendre une photo',exact:false});
+ await photoButton.click({timeout:3000});
+ for(const type of ['Petit-déjeuner','Déjeuner','En-cas','Dîner']){
+  await page.getByRole('button',{name:type,exact:true}).waitFor();
+ }
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Déjeuner',exact:true}).click()]);
+ assert.equal(await chooser.element().getAttribute('id'),'pn-camera-file');
+ assert.equal(await page.locator('#pn-type').inputValue(),'Déjeuner');
+ await chooser.setFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await page.getByAltText('Photo du repas sélectionnée').waitFor();
+ await page.locator('#pn-protein').fill('11');
+ await page.getByRole('button',{name:'Enregistrer le repas'}).click();
+ await page.getByText('Repas enregistré · compteurs actualisés.').waitFor();
+ assert.equal(await page.getByText('27 g',{exact:true}).count(),1);
+ const [meal,photo]=await page.evaluate(()=>window.saved);
+ assert.match(meal.path,/^users\/fake-user\/data\/performance-meal-/);
+ assert.match(photo.path,/^users\/fake-user\/data\/performance-photo-/);
+ assert.equal(meal.value.type,'Déjeuner');
+ assert.equal(meal.value.name,'Déjeuner');
+ assert.match(photo.value.jpeg,/^data:image\/jpeg;base64,/);
+ assert.equal(await page.locator('#home-nutrition-root').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ await page.locator('.nav-btn[data-view="sante"]').click();
+ await page.locator('[data-sante-mod="performance"]').click();
+ await page.locator('#performance-root #pn-list').getByText('Déjeuner',{exact:true}).waitFor();
+ await page.locator('.nav-btn[data-view="accueil"]').click();
+ await page.locator('#home-nutrition-root').getByText('27 g',{exact:true}).waitFor();
+ await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
+ assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
+});
