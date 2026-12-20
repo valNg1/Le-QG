@@ -14,7 +14,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
-  let tab='home',period='day',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0;
+  let tab='home',period='day',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null;
   const nutrition=U.createStore(db,documentId,uid,getUid);
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
@@ -41,7 +41,7 @@
    const d=P.dayScore(today()),{totals,buckets}=calendar();
    const min=Math.min(...P.KEYS.map(k=>d.pillars[k].points)), low=P.KEYS.filter(k=>d.pillars[k].points===min).map(k=>titles[k]).join(', ');
    return `<header class="lg-title"><p>PERFORMANCE DURABLE</p><h2>Mes quatre piliers</h2><strong>${loading||failed?'—':d.total}<small> / 100 aujourd’hui</small></strong><p>${loading?'Chargement des scores…':failed?'Données indisponibles.':(min<25?'En retrait : '+low:'Tous les piliers au maximum.')}</p></header>
-   <div class="lg-grid">${P.KEYS.map(k=>`<button type="button" class="lg-tile ${k}" data-lg-tab="${k}"><span>${titles[k]}</span><strong>${loading||failed?'—':d.pillars[k].points}<small>/25</small></strong><b>${loading||failed?'—':states[d.pillars[k].status]}</b><span>${labels[k]}</span></button>`).join('')}</div>
+   <div class="lg-grid">${P.KEYS.map(k=>`<button type="button" class="lg-tile ${k}" data-lg-tab="${k}"><span>${titles[k]}</span><strong>${loading||failed?'—':d.pillars[k].points}<small>/25</small></strong><b>${loading||failed?'—':states[d.pillars[k].status]}</b><span>${k==='nutrition'&&nutritionCount?nutritionCount+' saisie'+(nutritionCount>1?'s':'')+' du jour':labels[k]}</span></button>`).join('')}</div>
    <button type="button" class="lg-action" data-lg-tab="nutrition">📷 Saisir ou photographier un repas</button>
    <section class="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected"><button type="button" data-lg-period="day" aria-pressed="${period==='day'}">Jour</button><button type="button" data-lg-period="week" aria-pressed="${period==='week'}">Semaine</button></div></div>
    ${loading||failed?'':`<p>Semaine en cours : <strong>${totals.total} / ${totals.possible} pts</strong> aux jours écoulés.</p>
@@ -79,16 +79,22 @@
     if(!valid()||current!==request)return;
     const value={progress:P.nutritionProgress(N.totals(meals),reference),reference};
     const hasInput=meals.some(row=>N.CHART_KEYS.some(k=>typeof row[k]==='number'));
-    if(persist||hasInput||today().nutrition){
-     const old=today().nutrition;
-     if(!old||JSON.stringify(old.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(old.reference))!==JSON.stringify(N.parseReference(reference)))await dayRef().set({nutrition:value},{merge:true});
-     if(!valid()||current!==request)return;
-     rows[date]={...today(),nutrition:value};
-    }
+    const previous=today().nutrition;
+    const changedCount=nutritionCount!==meals.length;
+    nutritionCount=meals.length;
+    const shouldKeep=persist||hasInput||previous;
+    const changed=shouldKeep&&(!previous||JSON.stringify(previous.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(previous.reference))!==JSON.stringify(N.parseReference(reference)));
+    if(changed)rows[date]={...today(),nutrition:value};
     const node=el.querySelector('#lg-detail-score');
     if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=s.points+' / 25 · '+states[s.status];}
-    if(tab==='home'&&!loading)render();
-   }catch(_){if(valid()&&current===request)message('Impossible d’actualiser le score nutrition. Le journal des repas reste la source.');}
+    if(tab==='home'&&!loading&&(changed||changedCount))render();
+    if(changed)await dayRef().set({nutrition:value},{merge:true});
+   }catch(_){if(valid()&&current===request)message('Impossible de synchroniser le suivi Diet. Tes repas restent dans le journal.');}
+  }
+  function queueNutritionRefresh(){
+   if(!valid()||loading||failed||tab!=='home'||document.hidden)return;
+   clearTimeout(syncTimer);
+   syncTimer=setTimeout(()=>{if(valid()&&tab==='home'&&!document.hidden)void refreshNutrition(false);},125);
   }
   async function load(){
    try{
@@ -101,6 +107,7 @@
     rows={};docs.forEach(d=>{const k=d.id.slice(prefix.length);if(days.includes(k))rows[k]=d.data();});
     settings=conf.exists?conf.data():{};
     await refreshNutrition(false);
+    if(valid()&&!unwatch)unwatch=nutrition.watch(date,queueNutritionRefresh);
    }catch(_){if(valid()){failed=true;error='Historique indisponible. Réessaie avant de saisir.';}}
    finally{loading=false;render();}
   }
@@ -121,6 +128,7 @@
    if(t.dataset.lgTab&&t.dataset.lgTab!==tab){
     if(!canLeave())return;
     tab=t.dataset.lgTab;selected=date;error='';dirty=false;render();
+    if(tab==='home')queueNutritionRefresh();
     el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
     el.scrollIntoView({block:'start'});
    }
@@ -150,8 +158,11 @@
    finally{saving=false;if(valid()){if(stored)render();else e.target.querySelector('fieldset').disabled=false;}}
   };
   el.addEventListener('click',click);el.addEventListener('input',changed);el.addEventListener('change',inputDay);el.addEventListener('submit',submit);
+  document.addEventListener('visibilitychange',queueNutritionRefresh);
+  window.addEventListener('pageshow',queueNutritionRefresh);
+  window.addEventListener('focus',queueNutritionRefresh);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;view?.close();el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
 })(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic);

@@ -41,17 +41,20 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const yesterday=()=>HealthLogic.lastDays(new Date(),2)[0];
   const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
+  const referenceWatchers=new Set();
+  let referenceMode='none';
+  window.changeReferenceFromAnotherSession=(mode,notify=true)=>{referenceMode=mode;if(notify)for(const listener of referenceWatchers)listener({metadata:{fromCache:false}});};
   const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
   const list=docs=>({docs,empty:!docs.length,forEach:cb=>docs.forEach(cb)});
   function ref(path){
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
-     if(path===base+'performance-nutrition-reference')return snap('',{mode:'workshop'});
+     if(path===base+'performance-nutrition-reference')return snap('',{mode:referenceMode});
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
       const older=NutritionLogic.parseMeal(yesterday(),id,{name:'Repas de la veille',type:'Dîner',protein:20});
@@ -78,6 +81,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ const dietCard=page.locator('.lg-tile.nutrition');
+ await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
+ await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
+ await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+ assert.match(await dietCard.innerText(),/7\/25/);
+ await page.evaluate(()=>{window.changeReferenceFromAnotherSession('none',false);window.dispatchEvent(new Event('pageshow'));});
+ await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
+ await page.evaluate(()=>{window.changeReferenceFromAnotherSession('workshop',false);window.dispatchEvent(new Event('focus'));});
+ await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+
  await page.getByRole('button',{name:'Semaine',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Semaine',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('button',{name:'Sommeil',exact:true}).click();

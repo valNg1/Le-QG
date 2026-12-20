@@ -24,6 +24,18 @@
   return {
    refs,
    async getReference(){const doc=await read(data().doc(referenceId));return N.parseReference(doc.exists?doc.data():{});},
+   watch(date,onChange){
+    const unsubs=[];
+    const notify=snap=>{if(getUid()===uid&&!snap.metadata?.fromCache)onChange();};
+    try {
+     unsubs.push(data().doc(referenceId).onSnapshot(notify,()=>{}));
+     unsubs.push(query('meal',date).onSnapshot(notify,()=>{}));
+    } catch(_) {
+     unsubs.forEach(unsub=>unsub());
+     return ()=>{};
+    }
+    return ()=>{unsubs.forEach(unsub=>unsub());};
+   },
    async saveReference(pref){const clean=N.parseReference(pref);check();await data().doc(referenceId).set(clean);check();return clean;},
    async list(date){
     N.mealId(date,'00000000-0000-0000-0000-000000000000');
