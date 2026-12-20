@@ -11,7 +11,7 @@
  const cap=v=>Math.max(0,Math.min(v,1));
  const points=v=>Math.round(25*cap(v));
  function result(value,count,expected){
-  return {points:points(value),status:count===0?'missing':count<expected?'partial':'recorded'};
+  return {points:count===expected?points(value):null,status:count===0?'missing':count<expected?'partial':'recorded'};
  }
  function useImportedSleep(manual={},imported={},fallbackTarget){
   const validTarget=n=>Number.isInteger(n)&&n>=1&&n<=1440;
@@ -22,8 +22,7 @@
  function sleepScore({night,nap,target}={}){
   const n=known(night),p=known(nap),goal=known(target)&&target>0;
   const sum=Math.min(1440,(n?night:0)+(p?nap:0));
-  const balance=goal&&n?25*(sum/target-1):0;
-  return {points:points(goal?sum/target:0),gapMinutes:goal&&n?Math.max(0,target-sum):null,balance,status:!n&&!p?'missing':!goal?'unconfigured':n?'recorded':'partial'};
+  return {points:goal&&n?points(sum/target):null,gapMinutes:goal&&n?Math.max(0,target-sum):null,hasNight:n,status:!n&&!p?'missing':!goal?'unconfigured':n?'recorded':'partial'};
  }
  function nutritionProgress(totals,reference){
   const model=N.chartModel(totals,reference);
@@ -31,7 +30,7 @@
   return model.bars.map(b=>known(b.total)?100*b.total/b.reference:null);
  }
  function nutritionScore({progress}={}){
-  if(progress===null)return {points:0,status:'unconfigured'};
+  if(progress===null)return {points:null,status:'unconfigured'};
   const values=Array.from({length:4},(_,i)=>progress?.[i]).filter(known);
   return result(values.reduce((a,x)=>a+cap(x/100),0)/4,values.length,4);
  }
@@ -45,19 +44,44 @@
  }
  function dayScore(inputs={}){
   const pillars={sleep:sleepScore(inputs.sleep),nutrition:nutritionScore(inputs.nutrition),mobility:mobilityScore(inputs.mobility),mental:mentalScore(inputs.mental)};
-  return {pillars,total:Object.values(pillars).reduce((a,p)=>a+p.points,0)};
+  const values=Object.values(pillars).map(x=>x.points).filter(known);
+  return {...scoreOf(values),pillars,completed:values.length};
  }
- // Les jours sont fournis dans l'ordre chronologique d'une seule semaine,
- // y compris les jours passés sans saisie ; aucune date future n'est fournie.
+ function scoreOf(values){
+  const possible=values.length*25,total=possible?values.reduce((a,x)=>a+x,0):null;
+  return {total,possible,normalized:possible?Math.round(total/possible*100):null};
+ }
  function weekScore(days){
-  const pillars=Object.fromEntries(KEYS.map(k=>[k,0]));
-  let debt=0;
-  for(const d of days){
-   for(const k of KEYS)pillars[k]+=d.pillars[k].points;
-   debt=Math.max(0,debt-d.pillars.sleep.balance);
+  const values=KEYS.map(k=>[k,days.map(d=>d.pillars[k].points).filter(known)]);
+  const pillars=Object.fromEntries(values.map(([k,v])=>[k,scoreOf(v).total]));
+  const pillarCounts=Object.fromEntries(values.map(([k,v])=>[k,v.length]));
+  return {...scoreOf(values.flatMap(([,v])=>v)),pillars,pillarCounts};
+ }
+ function sleepRegularity(days){
+  const nights=days.map(d=>d.pillars.sleep);
+  return {met:nights.filter(n=>n.gapMinutes===0).length,
+   measured:nights.filter(n=>n.gapMinutes!==null).length,tracked:nights.filter(n=>n.hasNight).length,days:days.length};
+ }
+ function nextAction(day,inputs={}){
+  const p=day.pillars;
+  if(!p.sleep.hasNight)return {id:'sleep-import',tab:'sleep',label:'Importer ma nuit',hint:'Santé Connect sur Android, ou saisie manuelle.',focus:'sleep-source'};
+  if(p.sleep.status==='unconfigured')return {id:'sleep-target',tab:'sleep',label:'Définir ma cible de repos',hint:'Ta nuit est enregistrée. Ajoute ta cible pour la comparer.',focus:'target'};
+  if(p.nutrition.points===null)return {id:'nutrition',tab:'nutrition',label:p.nutrition.status==='unconfigured'?'Choisir mon repère nutrition':'Compléter mes apports',hint:p.nutrition.status==='unconfigured'?'Compare tes apports au repère de ton choix.':'Renseigne ton dernier repas ou ses apports connus.',focus:p.nutrition.status==='unconfigured'?'reference':null};
+  if(p.mobility.points===null)return {id:'mobility',tab:'mobility',label:'Noter ma mobilité',hint:'Indique si tu as fait ta routine ou une séance prévue.',focus:'routine'};
+  if(p.mental.points===null){
+   const mental=inputs.mental||{};
+   const prompts=[['social','Appel, message ou rencontre : indique ce que tu as fait.'],['emotion','As-tu pris un moment pour rire ou noter une émotion ?'],['cognitive','Lecture ou projet : note l’action que tu as faite.']];
+   const [focus,hint]=prompts.find(([key])=>!boolean(mental[key]))||prompts[0];
+   return {id:'mental',tab:'mental',label:'Compléter mon suivi mental',hint,focus};
   }
-  return {pillars,total:Object.values(pillars).reduce((a,p)=>a+p,0),possible:days.length*100,sleepDebt:Math.round(debt*10)/10};
+  const low=KEYS.reduce((a,k)=>p[k].points<p[a].points?k:a,KEYS[0]);
+  if(p[low].points===25)return {id:'history',label:'Voir ma régularité',hint:'Tes quatre piliers sont renseignés aujourd’hui.'};
+  if(low==='sleep')return {id:'sleep-review',tab:'sleep',label:'Voir mon écart de repos',hint:'Retrouve ta nuit et ta sieste dans le même suivi.',focus:'sleep-source'};
+  if(low==='nutrition')return {id:'nutrition-review',tab:'nutrition',label:'Voir mes apports',hint:'Compare les apports déclarés à tes repères, sans chercher à combler le score.'};
+  if(low==='mobility')return {id:'mobility-practice',tab:'mobility',label:'Retrouver ma routine',hint:'Vois ce que tu avais prévu et note ce qui a été fait.',focus:'routine'};
+  const prompt=inputs.mental?.social===false?'Un message ou un appel à un proche compte.':inputs.mental?.emotion===false?'Prends un moment pour noter une émotion de la journée.':'Quelques pages de lecture ou un pas sur un projet comptent.';
+  return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });

@@ -11,8 +11,8 @@ android {
         applicationId = "org.legeneral.pas"
         minSdk = 26            // plancher de la bibliothèque Health Connect
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {

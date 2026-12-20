@@ -12,8 +12,8 @@ class PermissionsRationaleActivity : ComponentActivity() {
         val tv = TextView(this).apply {
             setPadding(48, 96, 48, 48)
             textSize = 16f
-            text = "Le Général Pas peut lire vos pas et la durée de votre dernière nuit dans Santé Connect, avec deux autorisations distinctes.\n\n" +
-                "• Les pas des 7 derniers jours sont envoyés vers VOTRE compte Le Général, lorsque vous appuyez sur « Synchroniser maintenant ».\n" +
+            text = "Le Général importe votre nuit dans Santé Connect. L’autorisation de lecture des pas est indépendante et facultative.\n\n" +
+                "• Les pas des 7 derniers jours sont envoyés vers VOTRE compte Le Général, lorsque vous appuyez sur « Synchroniser mes pas ».\n" +
                 "• Ces données sont strictement personnelles : les autres membres du foyer et les administrateurs ne peuvent pas les lire.\n" +
                 "• « Synchroniser ma nuit » envoie seulement la date du réveil et la durée, sans phases ni horaires. Aucun accès en arrière-plan.\n" +
                 "• Vous pouvez retirer l'autorisation à tout moment dans les réglages Health Connect, et supprimer les données envoyées depuis « Sommeil » pour la nuit et « Santé & Équilibre » pour les pas."

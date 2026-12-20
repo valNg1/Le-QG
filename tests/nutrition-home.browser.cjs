@@ -78,14 +78,38 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   window.firebase={initializeApp(){},auth:()=>auth,firestore};
  });
  await page.goto(origin);
- await page.getByRole('heading',{name:'Mes quatre piliers'}).waitFor();
+ await page.getByRole('heading',{name:'Performance durable'}).waitFor();
  const nav=page.getByRole('navigation',{name:'Les quatre piliers'});
- assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Diet','Mobilité','Mental']);
+ assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Nutrition','Mobilité','Mental']);
  assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),'fixed');
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
- await nav.getByRole('button',{name:'Diet',exact:true}).click();
+ const gauge=page.locator('.lg-gauge');
+ await gauge.getByText('—',{exact:true}).waitFor();
+ await page.getByText('0 / 4 piliers renseignés',{exact:true}).waitFor();
+ const firstAction=page.getByRole('button',{name:'Importer ma nuit',exact:true});
+ const [firstActionBox,navBox]=await Promise.all([firstAction.boundingBox(),nav.boundingBox()]);
+ assert.ok(firstActionBox.y+firstActionBox.height<navBox.y,'the first action is above the navigation on a phone');
+ await firstAction.click();
+ await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
+ await page.getByText('Santé Connect sur Android',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).count(),0);
+ await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome Android'}));
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ await page.getByRole('button',{name:'Importer ma nuit',exact:true}).click();
+ const deepLink=await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).getAttribute('href');
+ assert.match(deepLink,/^intent:\/\/sleep#Intent;scheme=legeneral;package=org\.legeneral\.pas;/);
+ assert.ok(decodeURIComponent(deepLink).includes('github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk'));
+ await page.getByRole('button',{name:'Saisir à la main',exact:true}).click();
+ assert.equal(await page.locator('[name=night]').evaluate(el=>document.activeElement===el),true);
+
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ const shortcuts=page.getByRole('group',{name:'Saisie rapide'});
+ assert.deepEqual(await shortcuts.getByRole('button').allTextContents().then(x=>x.map(s=>s.trim())),['Nuit','Repas','Mobilité','Mental']);
+ await shortcuts.getByRole('button',{name:'Repas',exact:true}).click();
+ await page.getByRole('heading',{name:'Déclarer un repas',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Annuler',exact:true}).click();
  await page.locator('#pn-list').getByText('Petit déjeuner',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).isEnabled(),true);
  await page.evaluate(()=>window.finishScoreWrite());
@@ -119,6 +143,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('workshop',false);window.dispatchEvent(new Event('focus'));});
  await dietCard.getByText('Déclaré',{exact:true}).waitFor();
 
+ await page.getByRole('button',{name:'30 jours',exact:true}).click();
+ assert.equal(await page.locator('[data-lg-history-point]').count(),30);
+ assert.ok(await page.locator('[data-lg-history-point][data-missing]').count()>0);
+ await page.getByRole('button',{name:'7 jours',exact:true}).click();
+ assert.equal(await page.locator('[data-lg-history-point]').count(),7);
+ await page.getByLabel('Série du graphique').selectOption('sleep');
+ assert.equal(await page.locator('.lg-trend.sleep').count(),1);
+ assert.equal(await page.locator('[data-lg-history-point]:not([data-missing])').count(),1);
+ await page.getByLabel('Série du graphique').selectOption('global');
+
  await page.getByRole('button',{name:'Semaine',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Semaine',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('button',{name:'Sommeil',exact:true}).click();
@@ -138,13 +172,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('select[name=social]').selectOption('yes');
  await page.locator('select[name=emotion]').selectOption('no');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('8 / 25 · Saisie partielle').waitFor();
+ await page.getByText('À compléter',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Mobilité',exact:true}).click();
  await page.locator('select[name=routine]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('25 / 25 · Déclaré').waitFor();
 
- await page.getByRole('button',{name:'Diet',exact:true}).click();
+ await page.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.getByText('Repère de comparaison · 100 %').waitFor();
  assert.equal(await page.locator('.pn-chart-bar').count(),4);
  assert.equal(await page.locator('.pn-chart-bar').evaluateAll(bars=>new Set(bars.map(x=>x.style.background)).size),4);
@@ -182,7 +216,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('#pn-list').getByText('En-cas saisi à la main',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.getByText('24 / 25 · Déclaré').waitFor();
- await page.getByRole('button',{name:'Diet',exact:true}).click();
+ await page.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#home-nutrition-root').getByText('27 g',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.locator('[name=target]').fill('480');
@@ -197,6 +231,15 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.match(await page.locator('#lg-detail-score').innerText(),/23 \/ 25/);
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  assert.match(await page.locator('.lg-tile.sleep').innerText(),/23\/25/);
+ assert.equal(await page.locator('.lg-hero-text').getByText('Provisoire',{exact:true}).count(),1);
+ assert.equal(await page.getByText('3 / 4 piliers renseignés',{exact:true}).count(),1);
+ assert.match(await page.locator('[data-lg-regularity]').innerText(),/2\/7 nuits suivies/);
+ assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ if(process.env.LG_V2_SCREENSHOT){
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:process.env.LG_V2_SCREENSHOT,fullPage:true});
+ }
+
  await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.locator('[name=night]').fill('400');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -210,4 +253,18 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
 
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
+});
+
+test('Android exposes a sleep-first companion and two independent permissions',()=>{
+ const app=fs.readFileSync('android-companion/app/src/main/java/org/legeneral/pas/MainActivity.kt','utf8');
+ const manifest=fs.readFileSync('android-companion/app/src/main/AndroidManifest.xml','utf8');
+ assert.match(manifest,/android:label="Le Général"/);
+ assert.match(manifest,/android\.intent\.category\.BROWSABLE/);
+ assert.match(manifest,/android:scheme="legeneral" android:host="sleep"/);
+ assert.match(manifest,/READ_SLEEP/);
+ assert.match(manifest,/READ_STEPS/);
+ assert.doesNotMatch(manifest,/<uses-permission[^>]*READ_HEALTH_DATA_IN_BACKGROUND/);
+ assert.match(app,/root\.addView\(btnSleep\)[\s\S]*root\.addView\(btnStepsOptions\)/);
+ assert.match(app,/permissionLauncher\.launch\(setOf\(readSleep\)\)/);
+ assert.match(app,/permissionLauncher\.launch\(setOf\(readSteps\)\)/);
 });

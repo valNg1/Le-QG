@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var btnSettings: Button
     private lateinit var btnSync: Button
     private lateinit var btnSleep: Button
+    private lateinit var btnStepsOptions: Button
+    private lateinit var stepsBox: LinearLayout
+    private var stepsExpanded = false
     private lateinit var btnLogout: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +90,16 @@ class MainActivity : ComponentActivity() {
             text = label
             setOnClickListener { onClick() }
         }
-        root.addView(TextView(this).apply { text = "Le Général Pas"; textSize = 22f })
+        root.addView(TextView(this).apply { text = "Le Général"; textSize = 26f })
+        root.addView(TextView(this).apply {
+            text = "Sommeil · Santé Connect"
+            textSize = 18f
+            setPadding(0, pad, 0, 0)
+        })
+        root.addView(TextView(this).apply {
+            text = "Importez la durée de votre dernière nuit dans Le Général. Les pas ne sont pas nécessaires."
+            setPadding(0, 0, 0, pad)
+        })
         who = TextView(this).apply { textSize = 14f }
         root.addView(who)
 
@@ -104,22 +116,38 @@ class MainActivity : ComponentActivity() {
         loginBox.addView(email); loginBox.addView(password); loginBox.addView(btnLogin)
         root.addView(loginBox)
 
-        btnPermission = btn("Autoriser la lecture des pas") { requestPermission() }
-        btnSettings = btn("Ouvrir les réglages Health Connect") { openHealthConnectSettings() }
-        btnSync = btn("Synchroniser maintenant") { syncNow() }
         btnSleep = btn("Synchroniser ma nuit") { syncSleep() }
-        btnLogout = btn("Se déconnecter (révoquer l'accès)") { doLogout() }
-        listOf(btnPermission, btnSettings, btnSync, btnSleep, btnLogout).forEach { root.addView(it) }
-
-        status = TextView(this).apply { textSize = 15f; setPadding(0, pad, 0, 0) }
+        root.addView(btnSleep)
+        status = TextView(this).apply { textSize = 15f; setPadding(0, pad, 0, pad) }
+        status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         root.addView(status)
+
+        btnStepsOptions = btn("Pas (facultatif) ▾") {
+            stepsExpanded = !stepsExpanded
+            stepsBox.visibility = if (stepsExpanded) View.VISIBLE else View.GONE
+            btnStepsOptions.text = if (stepsExpanded) "Masquer les pas ▴" else "Pas (facultatif) ▾"
+        }
+        root.addView(btnStepsOptions)
+        btnPermission = btn("Autoriser la lecture des pas") { requestPermission() }
+        btnSync = btn("Synchroniser mes pas") { syncNow() }
+        stepsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(btnPermission)
+            addView(btnSync)
+        }
+        root.addView(stepsBox)
+        btnSettings = btn("Ouvrir les réglages Santé Connect") { openHealthConnectSettings() }
+        btnLogout = btn("Se déconnecter") { doLogout() }
+        root.addView(btnSettings)
+        root.addView(btnLogout)
+
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
     private fun show(msg: String) { status.text = msg }
 
     private fun setBusy(busy: Boolean) {
-        listOf(btnLogin, btnPermission, btnSync, btnSleep, btnLogout).forEach { it.isEnabled = !busy }
+        listOf(btnLogin, btnPermission, btnSync, btnSleep, btnStepsOptions, btnLogout).forEach { it.isEnabled = !busy }
     }
 
     /** Affiche seulement les boutons utiles à l'état courant. */
@@ -132,6 +160,8 @@ class MainActivity : ComponentActivity() {
         btnSleep.visibility = View.GONE
         btnPermission.visibility = View.GONE
         btnSettings.visibility = View.GONE
+        btnStepsOptions.visibility = View.GONE
+        stepsBox.visibility = View.GONE
 
         when (HealthConnectClient.getSdkStatus(this)) {
             HealthConnectClient.SDK_UNAVAILABLE -> {
@@ -148,6 +178,8 @@ class MainActivity : ComponentActivity() {
         }
         if (!signedIn) return
         btnSleep.visibility = View.VISIBLE
+        btnStepsOptions.visibility = View.VISIBLE
+        stepsBox.visibility = if (stepsExpanded) View.VISIBLE else View.GONE
         btnSettings.visibility = View.VISIBLE
         btnSettings.text = "Ouvrir les réglages Santé Connect"
         btnSettings.setOnClickListener { openHealthConnectSettings() }
@@ -155,13 +187,11 @@ class MainActivity : ComponentActivity() {
             val granted = try {
                 HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions()
             } catch (e: Exception) { emptySet() }
+            if (!Auth.isSignedIn(this@MainActivity)) return@launch
             if (readSteps in granted) {
                 btnSync.visibility = View.VISIBLE
             } else {
                 btnPermission.visibility = View.VISIBLE
-                btnSettings.visibility = View.VISIBLE
-                btnSettings.text = "Ouvrir les réglages Health Connect"
-                btnSettings.setOnClickListener { openHealthConnectSettings() }
             }
         }
     }
@@ -175,7 +205,7 @@ class MainActivity : ComponentActivity() {
             try {
                 withContext(Dispatchers.IO) { Auth.signIn(this@MainActivity, e, p) }
                 password.text.clear()
-                show("Connecté. Choisissez les données à synchroniser.")
+                show("Connecté. Touchez « Synchroniser ma nuit ».")
             } catch (ex: AuthException) {
                 show(ex.message ?: "Connexion impossible.")
             } catch (ex: Exception) {
@@ -188,6 +218,8 @@ class MainActivity : ComponentActivity() {
 
     private fun doLogout() {
         Auth.signOut(this)
+        stepsExpanded = false
+        btnStepsOptions.text = "Pas (facultatif) ▾"
         show("Déconnecté : le jeton de session a été effacé de ce téléphone. Pour retirer aussi les autorisations de lecture, utilisez les réglages Health Connect.")
         refreshUi()
     }

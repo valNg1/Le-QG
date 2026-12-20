@@ -1,5 +1,11 @@
 /* Le Général : première page performance. Les outils historiques restent sous Autres outils. */
 .bottom-nav[hidden],#lg-legacy[hidden]{display:none!important}
+body.lg-at-home .header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 8px;background:linear-gradient(180deg,#17211f,transparent)}
+body.lg-at-home .header-row{grid-column:2;grid-row:1;margin:0}
+body.lg-at-home .h-date{display:none}
+body.lg-at-home .h-greeting{grid-column:1;grid-row:1;font-family:var(--font);font-size:clamp(17px,5.8vw,23px);font-weight:730;overflow-wrap:anywhere;letter-spacing:-.03em}
+body.lg-at-home .h-greeting span{color:#a6dcb9}
+body.lg-at-home .member-chip{min-height:44px}
 #lg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0 12px}
 #lg-kpis>*{background:#1d2123;color:var(--text);border:1px solid #34383c;border-radius:12px;padding:8px;min-height:54px;text-align:left;font:inherit;min-width:0}
 #lg-kpis small,#lg-kpis strong{display:block;font-size:12px;line-height:1.3}
@@ -13,9 +19,25 @@
 #lg-cockpit h2{font-size:24px;letter-spacing:-.03em}
 #lg-cockpit h3{font-size:17px}
 #lg-cockpit .lg-title,#lg-cockpit .lg-history,#lg-cockpit .lg-detail{padding:14px;border:1px solid var(--lg-edge);border-radius:14px;background:var(--lg-panel);margin:8px 0}
-#lg-cockpit .lg-title>p:first-child{font-size:10px;letter-spacing:.13em;color:#a6dcb9;font-weight:700}
-#lg-cockpit .lg-title>strong{font-size:32px;line-height:1.1;display:block;margin:7px 0}
-#lg-cockpit .lg-title small{font-size:12px;color:#c5c6cb}
+#lg-cockpit .lg-title{background:radial-gradient(ellipse at 2% 110%,#163832 0%,#182529 45%,#151b22 85%);border-color:#34474a;border-radius:22px;padding:14px 16px}
+#lg-cockpit .lg-title>p:first-child,#lg-cockpit .lg-overline{display:block;font-size:10px;letter-spacing:.12em;color:#a6dcb9;font-weight:750;margin:0}
+#lg-cockpit .lg-title h2{margin:2px 0 6px;font-size:22px;color:#f1f5f5}
+#lg-cockpit .lg-hero-row{display:flex;align-items:center;gap:clamp(10px,4vw,25px)}
+#lg-cockpit .lg-gauge{width:clamp(94px,27vw,122px);aspect-ratio:1;flex:none;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#eefbf7;--lg-accent:#9ce3bf;isolation:isolate}
+#lg-cockpit .lg-gauge strong{font-size:clamp(32px,9vw,44px);line-height:1;font-variant-numeric:tabular-nums}
+#lg-cockpit .lg-gauge small{font-size:11px;color:#c5d6cd}
+#lg-cockpit .lg-ring{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:6;pointer-events:none;z-index:-1}
+#lg-cockpit .lg-ring-track{stroke:color-mix(in srgb,var(--lg-accent) 25%,#212b30)}
+#lg-cockpit .lg-ring-fill{stroke:var(--lg-accent);stroke-linecap:round}
+#lg-cockpit .lg-hero-text{min-width:0}
+#lg-cockpit .lg-hero-text p{margin:2px 0;color:#d4dedf;font-size:12px}
+#lg-cockpit .lg-hero-text .lg-status{font-size:17px;font-weight:750;color:#f2f7f5}
+#lg-cockpit .lg-today-action{margin:8px 0;padding:10px 12px 12px;background:#172723;border:1px solid #365047;border-radius:15px}
+#lg-cockpit .lg-today-action div p:last-child{margin:2px 0 0;color:#d4e4dc;font-size:12px}
+#lg-cockpit .lg-today-action .lg-action{margin-top:7px;min-height:44px}
+#lg-cockpit .lg-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:9px 0}
+#lg-cockpit .lg-shortcuts button{font-size:clamp(10px,3vw,12px);min-height:44px;padding:4px 1px;background:#22292f}
+#lg-cockpit .lg-shortcuts i{display:block;width:6px;height:6px;margin:0 auto 2px;background:var(--lg-accent);border-radius:50%}
 #lg-cockpit .lg-quadrant{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid #394348;border-radius:22px;background:radial-gradient(ellipse at center,#252f35,#171d21 74%)}
 #lg-cockpit .lg-quadrant::before,#lg-cockpit .lg-quadrant::after{content:"";position:absolute;pointer-events:none;background:#475359;z-index:1}
 #lg-cockpit .lg-quadrant::before{inset:10px auto 10px 50%;width:1px}
@@ -28,22 +50,33 @@
 #lg-cockpit .lg-tile:focus-visible{outline-offset:-4px;position:relative;z-index:2}
 #lg-cockpit .lg-bubble-name,#lg-cockpit .lg-detail h2{color:var(--lg-accent);font-weight:750}
 #lg-cockpit .lg-bubble-stage{display:grid;place-items:center;width:100%;height:100%}
-#lg-cockpit .lg-bubble{display:grid;place-items:center;width:var(--bubble-size);height:var(--bubble-size);max-width:100%;border:2px solid var(--lg-accent);border-radius:50%;background:#293839;color:#f6faf8;font-size:23px;line-height:1;font-variant-numeric:tabular-nums;background:radial-gradient(circle at 35% 22%,color-mix(in srgb,var(--lg-accent) 32%,#20292b),#1b2527 76%);box-shadow:0 0 17px color-mix(in srgb,var(--lg-accent) 23%,transparent)}
+#lg-cockpit .lg-bubble{display:grid;place-items:center;width:var(--bubble-size);height:var(--bubble-size);max-width:100%;position:relative;isolation:isolate;border:2px solid transparent;border-radius:50%;background:#293839;color:#f6faf8;font-size:23px;line-height:1;font-variant-numeric:tabular-nums;background:radial-gradient(circle at 35% 22%,color-mix(in srgb,var(--lg-accent) 32%,#20292b),#1b2527 76%);box-shadow:0 0 17px color-mix(in srgb,var(--lg-accent) 23%,transparent)}
 #lg-cockpit .lg-bubble small{font-size:10px;color:#d4dfdc}
-#lg-cockpit .lg-tile-empty .lg-bubble{border-style:dashed;background:transparent;color:var(--lg-accent);box-shadow:none;font-size:18px}
+#lg-cockpit .lg-tile-empty .lg-bubble{border:1px dashed var(--lg-accent);background:transparent;color:var(--lg-accent);box-shadow:none;font-size:18px}
 #lg-cockpit .lg-bubble-status,#lg-cockpit .lg-bubble-hint{color:#c5c6cb;font-size:11px;max-width:100%;overflow-wrap:anywhere}
 #lg-cockpit .lg-bubble-hint{font-size:10px}
-#lg-cockpit .lg-quadrant-key{margin:6px 0;color:#b9c5c7;font-size:10px;text-align:center}
 #lg-cockpit .lg-action{width:100%;margin-top:8px;background:#a5ddba;color:#162a1d;font-weight:700}
 #lg-cockpit .lg-row{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #lg-cockpit .lg-selected{display:flex;gap:4px}
-#lg-cockpit .lg-plot{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding-top:4px}
-#lg-cockpit .lg-chart-col{text-align:center;min-width:0}
-#lg-cockpit .lg-chart-col small{font-size:9px;color:#c6c8cd}
-#lg-cockpit .lg-bars{height:104px;display:grid;grid-template-columns:repeat(4,1fr);align-items:end;gap:2px;border-top:1px solid #484e51;border-bottom:1px solid #484e51;background:linear-gradient(transparent 49%,#3b4144 50%,transparent 51%)}
-#lg-cockpit .lg-bar{height:var(--pct);width:100%;background:var(--lg-accent);border-radius:3px 3px 0 0}
-#lg-cockpit .lg-legend,#lg-cockpit .lg-scale{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;font-size:10px;margin:8px 0}
-#lg-cockpit .lg-legend i{display:inline-block;width:7px;height:7px;background:var(--lg-accent);border-radius:2px;margin-right:3px}
+#lg-cockpit .lg-history .lg-row{flex-wrap:wrap}
+#lg-cockpit .lg-selected button{font-size:11px;min-height:44px;padding:4px 8px}
+#lg-cockpit .lg-regularity{margin:8px 0 12px;padding:9px 10px;background:#202733;border:1px solid #343d51;border-radius:10px}
+#lg-cockpit .lg-regularity .lg-overline{color:#babff4}
+#lg-cockpit .lg-regularity p{margin:4px 0 0}
+#lg-cockpit .lg-regularity small{display:block;font-size:11px;color:#cdd2e0}
+#lg-cockpit .lg-chart-grid{display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:4px;margin:6px 0}
+#lg-cockpit .lg-chart-scale,#lg-cockpit .lg-chart-dates{display:flex;justify-content:space-between;font-size:10px;color:#cdd7db}
+#lg-cockpit .lg-chart-scale{flex-direction:column;text-align:right;line-height:1;grid-row:1;grid-column:1}
+#lg-cockpit .lg-chart-dates{grid-column:2;margin-top:3px}
+#lg-cockpit .lg-trend{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(1px,.55vw,4px);height:105px;border-top:1px solid #445159;border-bottom:1px solid #445159;background:linear-gradient(transparent 49%,#3b454d 50%,transparent 51%)}
+#lg-cockpit .lg-trend-point{display:flex;align-items:flex-end;justify-content:center;min-width:0}
+#lg-cockpit .lg-trend-point i{display:block;width:90%;max-width:36px;height:var(--pct);background:var(--lg-accent,#8ad6b6);border-radius:3px 3px 0 0}
+#lg-cockpit .lg-trend-partial i{background:repeating-linear-gradient(130deg,var(--lg-accent,#8ad6b6) 0 2px,transparent 2px 4px)}
+#lg-cockpit .lg-trend-point[data-zero] i{height:3px}
+#lg-cockpit .lg-trend-point[data-missing] i{display:none}
+#lg-cockpit .lg-chart-key,#lg-cockpit .lg-week-note{margin:6px 0;color:#c4cbd0;font-size:11px}
+#lg-cockpit .lg-history details{font-size:12px;color:#dde2e4}
+#lg-cockpit .lg-history li{margin:5px 0}
 #lg-cockpit .lg-detail fieldset{border:0;display:grid;gap:9px;margin:8px 0}
 #lg-cockpit .lg-detail form label{display:grid;gap:3px}
 #lg-cockpit .lg-detail form input,#lg-cockpit .lg-detail form select{font:inherit;font-size:16px;min-height:44px;background:#25292c;color:#f1f3f5;border:1px solid #4d5156;border-radius:8px;padding:7px}
@@ -55,3 +88,12 @@
 #lg-cockpit [data-lg-sleep-source]{margin:8px 0 12px;color:#c5c8cb}
 #lg-cockpit [data-lg-sleep-source] p{margin:0 0 5px}
 #lg-cockpit [data-lg-sleep-delete]{min-height:44px;background:transparent;color:inherit;text-decoration:underline;border:0;padding:0 8px;cursor:pointer}
+
+#lg-cockpit .lg-sleep-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#lg-cockpit .lg-sleep-actions a{display:inline-flex;align-items:center;min-height:44px;padding:5px 8px;color:#e5e9ff;border:1px solid #595f88;border-radius:9px}
+#lg-cockpit .lg-sleep-actions a:first-child{background:#292c4d}
+#lg-cockpit [data-lg-sleep-source]:focus-visible{outline:2px solid #aeb8fb;outline-offset:3px}
+@media (min-width:600px){#lg-cockpit .lg-today-action{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}#lg-cockpit .lg-today-action .lg-action{margin:0;width:auto;padding-inline:16px}}
+
+#lg-cockpit .lg-metric-select{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;color:#cdd7db;font-size:12px}
+#lg-cockpit .lg-metric-select select{background:#242d34;color:#e3e8ea;border:1px solid #49545a;border-radius:8px;min-height:44px;font:inherit;font-size:16px;padding:4px 8px;min-width:135px}

@@ -1,11 +1,13 @@
 /* Le Général : cockpit des habitudes privées. */
 (function(root,P,N,U,H){
  'use strict';
- const titles={sleep:'Sommeil',nutrition:'Diet',mobility:'Mobilité',mental:'Mental'};
+ const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
  const labels={sleep:'Nuit et sieste',nutrition:'Apports du jour',mobility:'Routine et séances',mental:'Social · émotionnel · cognitif'};
- const states={missing:'Non renseigné',partial:'Saisie partielle',recorded:'Déclaré',unconfigured:'Repère à définir'};
+ const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
  const prefix='piliers-v1-', sleepPrefix='piliers-hc-';
- const fmt=n=>Number(n).toLocaleString('fr-FR',{maximumFractionDigits:1});
+ const scoreLine=s=>s.points===null?states[s.status]:s.points+' / 25 · '+states[s.status];
+ const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
+ const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
  const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
  function monday(d){const t=new Date(d+'T12:00:00');t.setDate(t.getDate()-(t.getDay()+6)%7);return H.dateKey(t);}
  function dateText(d,options){return new Date(d+'T12:00:00').toLocaleDateString('fr-FR',options);}
@@ -18,7 +20,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
-  let tab='home',period='day',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
+  let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutrition=U.createStore(db,documentId,uid,getUid);
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
@@ -29,7 +31,12 @@
   }
   function sleepSource(){
    const data=imports[selected],manual=rows[selected]?.sleep;
-   if(!data)return sleepUnavailable?'Import Santé Connect indisponible. La saisie manuelle reste possible.':'Sur Android, ouvre Le Général Pas et touche « Synchroniser ma nuit ».';
+   if(!data){
+    if(selected!==date)return '<p>Aucune nuit importée pour cette date.</p>';
+    const android=/Android/i.test(navigator.userAgent);
+    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Le Général, touche « Synchroniser ma nuit ». Les pas ne sont pas nécessaires.</p>
+    <div class="lg-sleep-actions">${android?`<a href="${intent}">Ouvrir l’appli Android</a>`:''}<a href="${apk}">${android?'Installer ou mettre à jour':'Télécharger pour Android'}</a><button type="button" data-lg-manual-night>Saisir à la main</button></div>`;
+   }
    const minutes=data.night, duration=Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0');
    const note=typeof manual?.night==='number'?' <p>Saisie manuelle prioritaire.</p>':'';
    return '<p>'+duration+' · Santé Connect</p>'+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
@@ -41,7 +48,7 @@
    const node=el.querySelector('[data-lg-sleep-source]'),score=el.querySelector('#lg-detail-score');
    if(node)node.innerHTML=sleepSource();
    const s=P.dayScore(scoredRow(selected)).pillars.sleep;
-   if(score)score.textContent=s.points+' / 25 · '+states[s.status];
+   if(score)score.textContent=scoreLine(s);
   }
   function watchSleep(){
    if(unwatchSleep||!valid())return;
@@ -73,58 +80,93 @@
   }
   function calendar(){
    const thisWeek=days.filter(d=>d>=activationDays);
-   const totals=P.weekScore(thisWeek.map(d=>P.dayScore(scoredRow(d))));
+   const score=day=>P.dayScore(scoredRow(day));
+   const totals=P.weekScore(thisWeek.map(score));
+   const recent=days.slice(-7).map(score);
    const weekly=new Map();
-   for(const day of days){
+   if(period==='week')for(const day of days){
     const week=monday(day);
     if(week<first)continue;
     if(!weekly.has(week))weekly.set(week,[]);
-    weekly.get(week).push(P.dayScore(scoredRow(day)));
+    weekly.get(week).push(score(day));
    }
-   return {totals,buckets:period==='day'?days.slice(-7).map(d=>({label:dateText(d,{weekday:'short',day:'numeric'}),p:P.dayScore(scoredRow(d)).pillars,max:25})):
-    [...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),p:P.weekScore(list).pillars,max:175}))};
+   const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekScore(list),slots:list.length*4})):
+    days.slice(period==='30'?-30:-7).map(day=>({label:dateText(day,{weekday:'short',day:'numeric',month:'short'}),short:dateText(day,{day:'numeric'}),score:score(day),slots:4}));
+   return {totals,buckets,regularity:P.sleepRegularity(recent)};
   }
   function chart(buckets){
-   return `<div class="lg-scale"><span>${period==='day'?25:175} pts</span><span>0</span></div><div class="lg-plot">${buckets.map(b=>`<div class="lg-chart-col"><div class="lg-bars">${P.KEYS.map(k=>{const s=b.p[k],v=typeof s==='number'?s:s.points;return `<span class="lg-bar ${k}" style="--pct:${v/b.max*100}%" aria-hidden="true"></span>`;}).join('')}</div><small>${b.label}</small></div>`).join('')}</div>
-   <div class="lg-legend">${P.KEYS.map(k=>`<span class="${k}"><i></i>${titles[k]}</span>`).join('')}</div>
-   <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li>${b.label} : ${P.KEYS.map(k=>{const s=b.p[k];return titles[k]+' '+(typeof s==='number'?s:s.points+(s.status==='missing'?' (non renseigné)':''));}).join(' · ')}</li>`).join('')}</ul></details>`;
+   const labels=buckets.length<=7?buckets:buckets.filter((_,i)=>i===0||i===buckets.length-1||i%7===0);
+   function point(b){
+    if(metric==='global')return {value:b.score.normalized,partial:b.score.possible<b.slots*25};
+    const weekly=period==='week', item=b.score.pillars[metric], units=weekly?b.score.pillarCounts[metric]:1;
+    const points=weekly?item:item.points;
+    return {value:points===null?null:Math.round(points/(25*units)*100),partial:weekly&&units<b.slots/4};
+   }
+   const scoreText=b=>{
+    const p=point(b);
+    return p.value===null?'Aucun score':p.value+(metric==='global'?' / 100':' % de la cible')+(p.partial?' provisoire':'');
+   };
+   const pillarText=(b,k)=>{
+    const v=b.score.pillars[k];
+    if(period==='week')return v===null?'—':v+' / '+(25*b.score.pillarCounts[k]);
+    return v.points===null?states[v.status]:v.points+' / 25';
+   };
+   return `<div class="lg-chart-grid" aria-hidden="true"><div class="lg-chart-scale"><span>100</span><span>50</span><span>0</span></div>
+   <div class="lg-trend ${metric}">${buckets.map(b=>{
+    const p=point(b),v=p.value,missing=v===null,partial=!missing&&p.partial;
+    return `<div class="lg-trend-point${partial?' lg-trend-partial':''}" data-lg-history-point${missing?' data-missing':v===0?' data-zero':''} title="${esc(b.label+' : '+scoreText(b))}"><i style="--pct:${v??0}%"></i></div>`;
+   }).join('')}</div>
+   <div class="lg-chart-dates">${labels.map(b=>'<span>'+esc(b.short)+'</span>').join('')}</div></div>
+   <p class="lg-chart-key">${metric==='global'?'Score / 100':titles[metric]+' · % de la cible'} · Vide = aucun score · Hachuré = provisoire</p>
+   <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li><strong>${esc(b.label)} : ${scoreText(b)}</strong><br>${P.KEYS.map(k=>titles[k]+' '+pillarText(b,k)).join(' · ')}</li>`).join('')}</ul></details>`;
+  }
+  function ring(value){
+   return `<svg class="lg-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="lg-ring-track" cx="50" cy="50" r="44"></circle>${value>0?`<circle class="lg-ring-fill" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="${value} 100" transform="rotate(-90 50 50)"></circle>`:''}</svg>`;
   }
   function quadrant(pillars){
    return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${P.KEYS.map(k=>{
-    const item=pillars[k],hasScore=!loading&&!failed&&item.status!=='missing'&&item.status!=='unconfigured';
-    const size=Math.round(44+48*Math.sqrt(hasScore?Math.min(25,Math.max(0,item.points))/25:0));
+    const item=pillars[k],hasScore=!loading&&!failed&&item.points!==null;
+    const size=Math.round(48+46*Math.sqrt(hasScore?item.points/25:0));
     const status=loading||failed?'—':states[item.status];
     const hint=k==='nutrition'&&nutritionCount?nutritionCount+' saisie'+(nutritionCount>1?'s':'')+' du jour':labels[k];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px"><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-stage"><span class="lg-bubble">${hasScore?`<strong>${item.points}<small>/25</small></strong>`:'<span aria-hidden="true">—</span>'}</span></span><b class="lg-bubble-status">${status}</b><span class="lg-bubble-hint">${hint}</span></button>`;
-   }).join('')}</div><p class="lg-quadrant-key">Taille de la bulle = score · Pointillés = score indisponible</p>`;
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px"><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-stage"><span class="lg-bubble">${hasScore?ring(item.points*4)+`<strong>${item.points}<small>/25</small></strong>`:'<span aria-hidden="true">—</span>'}</span></span><b class="lg-bubble-status">${status}</b><span class="lg-bubble-hint">${hint}</span></button>`;
+   }).join('')}</div>`;
+  }
+  function shortcuts(){
+   const quick=[['sleep','Nuit','night'],['nutrition','Repas','meal'],['mobility','Mobilité','routine'],['mental','Mental','social']];
+   return `<div class="lg-shortcuts" role="group" aria-label="Saisie rapide">${quick.map(([k,label,focus])=>`<button type="button" class="${k}" data-lg-tab="${k}" data-lg-focus="${focus}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>`;
   }
   function dashboard(){
-   const d=P.dayScore(scoredRow(date)),{totals,buckets}=calendar();
-   const min=Math.min(...P.KEYS.map(k=>d.pillars[k].points)), low=P.KEYS.filter(k=>d.pillars[k].points===min).map(k=>titles[k]).join(', ');
-   return `<header class="lg-title"><p>PERFORMANCE DURABLE</p><h2>Mes quatre piliers</h2><strong>${loading||failed?'—':d.total}<small> / 100 aujourd’hui</small></strong><p>${loading?'Chargement des scores…':failed?'Données indisponibles.':(min<25?'En retrait : '+low:'Tous les piliers au maximum.')}</p></header>
-   ${quadrant(d.pillars)}
-   <button type="button" class="lg-action" data-lg-tab="nutrition">📷 Saisir ou photographier un repas</button>
-   <section class="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected"><button type="button" data-lg-period="day" aria-pressed="${period==='day'}">Jour</button><button type="button" data-lg-period="week" aria-pressed="${period==='week'}">Semaine</button></div></div>
-   ${loading||failed?'':`<p>Semaine en cours : <strong>${totals.total} / ${totals.possible} pts</strong> aux jours écoulés.</p>
-   <p>Sommeil : ${totals.sleepDebt>0?fmt(totals.sleepDebt)+' pts d’écart à récupérer':'pas d’écart de points enregistré'}.</p>${chart(buckets)}`}</section>`;
+   const row=scoredRow(date),d=P.dayScore(row),{totals,buckets,regularity:r}=calendar(), action=P.nextAction(d,row);
+   const hasScore=!loading&&!failed&&d.normalized!==null;
+   const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':d.completed<4?'Provisoire':'Complet';
+   const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
+   return `<header class="lg-title"><p>MON POINT DU JOUR</p><h2>Performance durable</h2>
+   <div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:0)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
+   <div class="lg-hero-text"><span class="lg-overline">AUJOURD’HUI</span><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}${!loading&&!failed?`<p>${d.completed} / 4 piliers renseignés</p>`:''}</div></div></header>
+   ${loading||failed?'':`<section class="lg-today-action"><div><p class="lg-overline">À FAIRE AUJOURD’HUI</p><p>${esc(action.hint)}</p></div><button type="button" class="lg-action" ${action.tab?`data-lg-tab="${action.tab}" data-lg-focus="${action.focus||''}"`:'data-lg-history-link'}>${esc(action.label)}</button></section>`}
+   ${shortcuts()} ${quadrant(d.pillars)}
+   <section class="lg-history" id="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected">${[['7','7 jours'],['30','30 jours'],['week','Semaine']].map(([key,title])=>`<button type="button" data-lg-period="${key}" aria-pressed="${period===key}">${title}</button>`).join('')}</div></div>
+   ${loading||failed?'':`<section class="lg-regularity" data-lg-regularity><span class="lg-overline">RÉGULARITÉ SOMMEIL · 7 JOURS</span><p><strong>${regularity}</strong><small>${r.tracked}/${r.days} nuits suivies${r.tracked>r.measured?' · cible manquante pour certaines nuits':''}</small></p></section>
+   ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':totals.total+' / '+totals.possible+' points calculables'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}`}</section>`;
   }
   function detail(){
-   const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{}, detailScore=loading||failed?'—':score.points+' / 25 · '+states[score.status];
+   const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{}, detailScore=loading||failed?'—':scoreLine(score);
    const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:
     tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Une séance non prévue ne retire pas de points.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p>${tab==='sleep'?'<div data-lg-sleep-source>'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+    <p id="lg-detail-score">${detailScore}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
   }
-  function render(){
+  function render(focus){
    if(!valid())return;
    view?.close();view=null;
    el.innerHTML=`<nav class="lg-tabs" aria-label="Les quatre piliers">${[['home','Accueil'],...P.KEYS.map(k=>[k,titles[k]])].map(([k,label])=>`<button type="button" data-lg-tab="${k}" ${tab===k?'aria-current="page"':''}>${label}</button>`).join('')}</nav><p class="lg-message" role="status">${esc(error)}</p>${tab==='home'?dashboard():detail()}${failed?'<button type="button" data-lg-retry>Réessayer</button>':''}`;
    if(tab==='nutrition'){
     const past=selected!==date;
     const store=past?{...nutrition,getReference:async()=>N.parseReference(rows[selected]?.nutrition?.reference)}:nutrition;
-    view=U.mount(el.querySelector('#home-nutrition-root'),{date:selected,store,valid,onBusy:()=>{},compact:true,showJournal:true,readOnly:past,onChange:async()=>refreshNutrition(true)});
+    view=U.mount(el.querySelector('#home-nutrition-root'),{date:selected,store,valid,onBusy:()=>{},compact:true,showJournal:true,initialEditor:focus==='meal',initialReference:focus==='reference',readOnly:past,onChange:async()=>refreshNutrition(true)});
    }
   }
   function message(t){
@@ -147,11 +189,11 @@
     const changed=shouldKeep&&(!previous||JSON.stringify(previous.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(previous.reference))!==JSON.stringify(N.parseReference(reference)));
     if(changed)rows[date]={...today(),nutrition:value};
     const node=el.querySelector('#lg-detail-score');
-    if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=s.points+' / 25 · '+states[s.status];}
+    if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=scoreLine(s);}
     if(tab==='home'&&!loading&&(changed||changedCount))render();
     // La sauvegarde du score dérivé ne doit jamais bloquer la lecture des repas.
     if(changed)void dayRef().set({nutrition:value},{merge:true}).catch(()=>{if(valid()&&current===request)message('Repas disponibles ; synchronisation du score indisponible.');});
-   }catch(_){if(valid()&&current===request)message('Impossible de synchroniser le suivi Diet. Tes repas restent dans le journal.');}
+   }catch(_){if(valid()&&current===request)message('Impossible de synchroniser le suivi nutrition. Tes repas restent dans le journal.');}
   }
   function queueNutritionRefresh(){
    if(!valid()||loading||failed||tab!=='home'||document.hidden)return;
@@ -171,13 +213,13 @@
     watchSleep();
     await refreshNutrition(false);
     if(valid()&&!unwatch)unwatch=nutrition.watch(date,queueNutritionRefresh);
-   }catch(_){if(valid()){failed=true;error='Les scores ne sont pas disponibles. Le journal Diet reste accessible depuis son onglet.';}}
+   }catch(_){if(valid()){failed=true;error='Les scores ne sont pas disponibles. Le journal des repas reste accessible depuis son onglet.';}}
    finally{
     loading=false;
     if(valid()&&tab==='nutrition'&&view){
      const score=P.dayScore(rows[selected]).pillars.nutrition;
      const node=el.querySelector('#lg-detail-score');
-     if(node)node.textContent=failed?'Score indisponible':score.points+' / 25 · '+states[score.status];
+     if(node)node.textContent=failed?'Score indisponible':scoreLine(score);
      if(error)message(error);
     }else render();
    }
@@ -190,19 +232,30 @@
    if(!canLeave())return false;
    selected=value;dirty=false;error='';render();return true;
   }
-  const inputDay=e=>{if(e.target.id==='lg-date-select'&&!setSelected(e.target.value))e.target.value=selected;};
+  const inputDay=e=>{
+   if(e.target.id==='lg-date-select'&&!setSelected(e.target.value))e.target.value=selected;
+   if(e.target.hasAttribute('data-lg-metric')&&['global',...P.KEYS].includes(e.target.value)){
+    metric=e.target.value;render();el.querySelector('[data-lg-metric]').focus({preventScroll:true});
+   }
+  };
   const click=e=>{
    const t=e.target.closest('button');
    if(!t||!valid())return;
    if(t.hasAttribute('data-lg-sleep-delete')){void deleteSleepImport();return;}
+   if(t.hasAttribute('data-lg-manual-night')){const input=el.querySelector('[name="night"]');input?.scrollIntoView({block:'center'});input?.focus({preventScroll:true});return;}
+   if(t.hasAttribute('data-lg-history-link')){const target=el.querySelector('[data-lg-period]');target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});return;}
    if(t.hasAttribute('data-lg-today')){setSelected(date);return;}
    if(t.hasAttribute('data-lg-retry')){load();return;}
    if(t.dataset.lgTab&&t.dataset.lgTab!==tab){
     if(!canLeave())return;
-    tab=t.dataset.lgTab;selected=date;error='';dirty=false;render();
+    const focus=t.dataset.lgFocus;
+    tab=t.dataset.lgTab;selected=date;error='';dirty=false;render(focus);
     if(tab==='home')queueNutritionRefresh();
-    el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
-    el.scrollIntoView({block:'start'});
+    const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',target:'[name="target"]',routine:'[name="routine"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
+    const node=jump&&el.querySelector(jump);
+    if(node){node.scrollIntoView({block:'center'});node.focus({preventScroll:true});}
+    else {el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});el.scrollIntoView({block:'start'});}
+
    }
    if(t.dataset.lgPeriod){period=t.dataset.lgPeriod;render();el.querySelector('[data-lg-period="'+period+'"]')?.focus();}
   };

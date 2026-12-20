@@ -1,4 +1,4 @@
-name: Android APK (Le Général Pas)
+name: Android APK (Le Général)
 
 # Compile et teste l'application compagnon Android, puis publie l'APK de
 # debug (installable sur un Pixel) comme artefact téléchargeable.
@@ -31,7 +31,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: le-general-pas-debug-apk
+          name: le-general-android-debug-apk
           path: android-companion/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
       - name: Publier l'APK dans une Release (lien direct pour le téléphone)
@@ -39,6 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android-companion/app/build/outputs/apk/debug/app-debug.apk le-general-pas.apk
+          cp android-companion/app/build/outputs/apk/debug/app-debug.apk le-general-android.apk
+          cp le-general-android.apk le-general-pas.apk # Conserver les liens déjà partagés
           gh release delete pas-debug --yes --cleanup-tag || true
-          gh release create pas-debug le-general-pas.apk --title "Le Général Pas (debug)" --notes "APK de debug du compagnon Android. Commit ${{ github.sha }}" --target ${{ github.sha }}
+          gh release create pas-debug le-general-android.apk le-general-pas.apk --title "Le Général pour Android" --notes "APK de debug du compagnon Android. Commit ${{ github.sha }}" --target ${{ github.sha }}

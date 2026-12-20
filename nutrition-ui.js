@@ -93,7 +93,7 @@
    ${model.target===null?'':`<div class="pn-chart-legend"><i></i><span>Repère de comparaison · 100 %</span></div>`}
    <p class="pd-help">${note} — = non renseigné.</p>`;
  }
- function mount(el,{date,store,valid:parentValid,onBusy,compact=false,showJournal=!compact,readOnly=false,onChange=()=>{}}){
+ function mount(el,{date,store,valid:parentValid,onBusy,compact=false,showJournal=!compact,readOnly=false,initialEditor=false,initialReference=false,onChange=()=>{}}){
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
@@ -233,7 +233,7 @@
    try{const data=await store.photo(date,row.id);if(!valid())return;if(!data)throw Error();const image=document.createElement('img');image.alt='Photo du repas';image.src=data;box.replaceChildren(image);box.hidden=false;btn.textContent='Masquer la photo';}
    catch(_){message('Photo indisponible.',true);}finally{if(valid())lock(false);}
   });
-  lock(true);(async()=>{try{const [meals,pref]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false}))]);if(!valid())return;rows=meals;reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;render();message('');}catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid())lock(false);}})();
+  lock(true);(async()=>{try{const [meals,pref]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false}))]);if(!valid())return;rows=meals;reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;render();message('');if(!readOnly&&initialReference){$('reference-settings').open=true;$('reference-settings').scrollIntoView({block:'center'});} }catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid()){lock(false);if(!readOnly&&initialEditor&&open(null))$('editor').scrollIntoView({block:'nearest'});}}})();
   return {isDirty:()=>dirty||referenceDirty,isBusy:()=>busy,close(){closed=true;photo=undefined;rows=[];el.replaceChildren();}};
  }
  return {createStore,mount,compress,chartMarkup};
