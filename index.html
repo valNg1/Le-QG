@@ -23,13 +23,13 @@
 <script src="auth-logic.js"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
-<script src="nutrition-logic.js?v=3.3.84"></script>
-<script src="nutrition-ui.js?v=3.3.84"></script>
-<script src="performance-ui.js?v=3.3.84"></script>
-<link rel="stylesheet" href="performance.css?v=3.3.84">
-<script src="piliers-logic.js?v=3.3.84"></script>
-<script src="piliers-ui.js?v=3.3.84"></script>
-<link rel="stylesheet" href="piliers.css?v=3.3.84">
+<script src="nutrition-logic.js?v=3.3.85"></script>
+<script src="nutrition-ui.js?v=3.3.85"></script>
+<script src="performance-ui.js?v=3.3.85"></script>
+<link rel="stylesheet" href="performance.css?v=3.3.85">
+<script src="piliers-logic.js?v=3.3.85"></script>
+<script src="piliers-ui.js?v=3.3.85"></script>
+<link rel="stylesheet" href="piliers.css?v=3.3.85">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -594,10 +594,10 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 <div class="header">
   <div class="header-row">
     <div class="h-date" id="h-date">—</div>
-    <div class="member-chip" id="member-chip">
+    <button type="button" class="member-chip" id="member-chip" aria-label="Se déconnecter">
       <span class="member-chip-av" id="chip-av">🧑</span>
       <span class="member-chip-name" id="chip-name">—</span>
-    </div>
+    </button>
   </div>
   <div class="h-greeting" id="h-greeting">Bonjour 👋</div>
 </div>
@@ -608,15 +608,10 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div id="lg-kpis" aria-label="Aujourd’hui">
     <div><small>Date</small><strong id="lg-date"></strong></div>
     <div><small>Météo</small><strong id="lg-weather">—</strong></div>
-    <button type="button" onclick="showView('postit');if(document.getElementById('view-postit').classList.contains('active'))openPostitModule('taches_perso')"><small>Tâches P1 ouvertes</small><strong id="lg-p1">0</strong></button>
+    <div><small>Tâches P1 ouvertes</small><strong id="lg-p1">0</strong></div>
   </div>
   <div id="lg-cockpit"></div>
-  <details id="lg-legacy"><summary>Autres outils du Général</summary>
-  <div class="lg-other">
-    <button onclick="showView('modules')">Play</button><button onclick="showView('postit')">Post-it</button>
-    <button onclick="showView('sante')">Santé</button><button onclick="showView('media')">Média</button>
-    <button onclick="showView('mur')">Mur</button><button onclick="showView('perso')">Mon QG</button>
-  </div>
+  <div id="lg-legacy" hidden inert aria-hidden="true">
   <!-- BLOC 1 : MÉTÉO -->
   <div style="display:flex;align-items:center;justify-content:space-between;">
     <p class="sec" style="margin-bottom:0;">Météo</p>
@@ -678,7 +673,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 
   <!-- BLOC 4 : NUTRITION ET WIDGETS PERSO -->
   <div id="widgets-zone"></div>
-  </details>
+  </div>
 
 </div>
 
@@ -1182,7 +1177,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 </div>
 
 <!-- BOTTOM NAV -->
-<nav class="bottom-nav">
+<nav class="bottom-nav" hidden inert aria-hidden="true">
   <button class="nav-btn active" id="nav-accueil" data-view="accueil">
     <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     <span>Accueil</span>
@@ -1516,9 +1511,8 @@ function updateHeader() {
 }
 
 document.getElementById("member-chip").addEventListener("click", () => {
-  if (confirm("Changer de profil ? Tu devras reconfigurer ton compte.")) {
-    localStorage.removeItem(STORAGE_KEY);
-    location.reload();
+  if (eqUid() && (!homeNutrition || homeNutrition.canLeave()) && confirm("Te déconnecter du Général ?")) {
+    firebase.auth().signOut().catch(() => alert("Impossible de te déconnecter. Réessaie."));
   }
 });
 
@@ -1580,6 +1574,7 @@ document.querySelectorAll(".nav-btn[data-view]").forEach(btn => {
 });
 
 function showView(id) {
+  if (id !== "accueil") return; // Les modules historiques sont archivés.
   if (id !== "accueil" && homeNutrition) {
     if (!homeNutrition.canLeave()) return;
     closeHomeNutrition();
@@ -5703,7 +5698,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.3.84";
+const APP_VERSION = "3.3.85";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;

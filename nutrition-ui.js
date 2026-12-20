@@ -75,7 +75,7 @@
    ${model.target===null?'':`<div class="pn-chart-legend"><i></i><span>Repère de comparaison · 100 %</span></div>`}
    <p class="pd-help">${note} — = non renseigné.</p>`;
  }
- function mount(el,{date,store,valid:parentValid,onBusy,compact=false,onChange=()=>{}}){
+ function mount(el,{date,store,valid:parentValid,onBusy,compact=false,showJournal=!compact,readOnly=false,onChange=()=>{}}){
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
@@ -83,13 +83,13 @@
   el.innerHTML=`
    <section class="pn-panel" aria-label="Repas et apports du jour">
     <h4>Mes apports du jour</h4>
-    ${compact?`<button id="pn-quick" type="button" class="pd-primary" aria-expanded="false" aria-controls="pn-quick-types">📷 Prendre une photo</button>
+    ${compact&&!readOnly?`<button id="pn-quick" type="button" class="pd-primary" aria-expanded="false" aria-controls="pn-quick-types">📷 Prendre une photo</button>
     <div id="pn-quick-types" class="pn-quick-types" hidden role="group" aria-label="Quel repas ?">
       <p>Quel repas ?</p>${quickTypes.map(([label,type])=>`<button type="button" class="pd-secondary" data-meal-type="${esc(type)}">${esc(label)}</button>`).join('')}
     </div>`:''}
     <div id="pn-chart" class="pn-chart" aria-live="polite"></div>
     <div id="pn-totals" class="pn-metrics" aria-live="polite"${compact?' hidden':''}></div>
-    <details class="pn-references" id="pn-reference-settings"><summary>Repère du graphique</summary>
+    <details class="pn-references" id="pn-reference-settings"${readOnly?' hidden':''}><summary>Repère du graphique</summary>
       <label>Comparer à<select form="pd-meal-form" id="pn-reference-mode"><option value="none">Sans repère · grammes</option><option value="workshop">Exemple atelier sportif · 73 kg</option><option value="custom">Mes repères personnels</option></select></label>
       <p class="pd-help">L’exemple retrace les chiffres de l’atelier, sans calcul individuel. Pour tes repères personnels, utilise les valeurs définies avec un professionnel si besoin ; aucune cible ne t’est imposée.</p>
       <div id="pn-reference-custom" class="pd-columns" hidden>${N.CHART_KEYS.map(k=>`<label>${N.FIELDS[k][0]} (g)<input form="pd-meal-form" type="number" min="0.1" max="10000" step="any" inputmode="decimal" id="pn-ref-${k}" placeholder="—"></label>`).join('')}</div>
@@ -103,8 +103,8 @@
      <p>Répartir les protéines entre les repas, varier les sources (dont végétales et poissons gras), boire régulièrement et prendre le temps de manger.</p>
      <p class="pd-help">Ces chiffres retracent l’atelier sportif ; ils ne constituent pas une cible individuelle ou universelle. Les besoins varient selon l’activité et la santé. À titre de comparaison, l’<a href="https://www.anses.fr/fr/content/les-proteines" target="_blank" rel="noopener noreferrer">Anses</a> indique une référence de 0,83 g/kg/j chez l’adulte en bonne santé, avec des repères spécifiques pour les personnes très actives. Aucun objectif chiffré n’est appliqué automatiquement ici.</p>
     </details>
-    <div class="pn-header"${compact?' hidden':''}><h4>Journal des repas</h4><button type="button" class="pd-secondary" id="pn-add">+ Repas / boisson</button></div>
-    <div id="pn-list"${compact?' hidden':''}></div>
+    <div class="pn-header"${showJournal?'':' hidden'}><h4>Journal des repas</h4><button type="button" class="pd-secondary" id="pn-add"${readOnly?' hidden':''}>+ Repas / boisson</button></div>
+    <div id="pn-list"${showJournal?'':' hidden'}></div>
     <div id="pn-editor" class="pn-editor" hidden>
       <h4 id="pn-editor-title">Déclarer un repas</h4>
       <label>Moment<select form="pd-meal-form" id="pn-type">${N.TYPES.map(t=>'<option>'+esc(t)+'</option>').join('')}</select></label>
@@ -129,7 +129,7 @@
    renderChart(totals);
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
-   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button></div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
   function renderChart(totals=N.totals(rows)){
    $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
@@ -170,7 +170,7 @@
   events.addEventListener('change',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
   events.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();}});
   $('add').addEventListener('click',()=>open(null));
-  if(compact){
+  if(compact&&!readOnly){
    function showTypes(show,focus=false){
     $('quick-types').hidden=!show;
     $('quick').setAttribute('aria-expanded',String(show));

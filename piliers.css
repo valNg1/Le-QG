@@ -1,11 +1,11 @@
 /* Le Général : première page performance. Les outils historiques restent sous Autres outils. */
-body.lg-at-home .bottom-nav{display:none}
+.bottom-nav[hidden],#lg-legacy[hidden]{display:none!important}
 #lg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0 12px}
 #lg-kpis>*{background:#1d2123;color:var(--text);border:1px solid #34383c;border-radius:12px;padding:8px;min-height:54px;text-align:left;font:inherit;min-width:0}
 #lg-kpis small,#lg-kpis strong{display:block;font-size:12px;line-height:1.3}
 #lg-kpis small{color:#b2b4bb;font-size:10px;margin-bottom:3px}
 #lg-cockpit{font-size:14px;line-height:1.4;color:#f1f3f5;--lg-panel:#1d2123;--lg-edge:#34383c}
-#lg-cockpit button,#lg-legacy .lg-other button{font:inherit;background:#262a2d;color:#eef3f6;border:1px solid #404548;border-radius:9px;min-height:42px;padding:6px 8px;cursor:pointer}
+#lg-cockpit button{font:inherit;background:#262a2d;color:#eef3f6;border:1px solid #404548;border-radius:9px;min-height:42px;padding:6px 8px;cursor:pointer}
 #lg-cockpit button:focus-visible,#lg-cockpit summary:focus-visible{outline:2px solid #f1f3f5;outline-offset:2px}
 #lg-cockpit .lg-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,430px);z-index:110;background:#15191c;border-top:1px solid #41464a;padding:6px 6px calc(7px + env(safe-area-inset-bottom,0px))}
 #lg-cockpit .lg-tabs button{font-size:clamp(10px,2.7vw,12px);padding:4px 1px;min-height:44px}
@@ -39,6 +39,6 @@ body.lg-at-home .bottom-nav{display:none}
 #lg-cockpit .lg-detail form input,#lg-cockpit .lg-detail form select{font:inherit;font-size:16px;min-height:44px;background:#25292c;color:#f1f3f5;border:1px solid #4d5156;border-radius:8px;padding:7px}
 #lg-cockpit .lg-message{font-size:12px;color:#f3c6a9}
 #lg-cockpit .lg-message:empty{display:none}
-#lg-legacy{margin-top:16px;font-size:14px}
-#lg-legacy>summary{padding:9px;cursor:pointer}
-.lg-other{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+#lg-cockpit .lg-date-row{display:flex;align-items:end;gap:8px;margin:10px 0}
+#lg-cockpit .lg-date-row label{flex:1;min-width:0;display:grid;gap:4px}
+#lg-cockpit .lg-date-row input{min-width:0;width:100%;font-size:16px;min-height:44px;background:#25292c;color:#f1f3f5;border:1px solid #4d5156;border-radius:8px;padding:7px;color-scheme:dark}

@@ -9,6 +9,7 @@ test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
  assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
  assert.doesNotMatch(html,/Transports IDF|transport-card/);
+ assert.doesNotMatch(html,/Autres outils du Général/);
  assert.doesNotMatch(html,/tdf2026\.html|module-tdf_mod|id:\s*"tdf"|tdf:true/);
  assert.match(html,/Qualité de l'air/);
  assert.match(html,/PiliersUI\.mount\(root,/);
@@ -37,6 +38,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const day=()=>window.HealthLogic.lastDays(new Date(),1)[0];
   const id='00000000-0000-0000-0000-000000000001';
   const base='users/fake-user/data/';
+  const yesterday=()=>HealthLogic.lastDays(new Date(),2)[0];
   const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
   const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
@@ -52,7 +54,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
      if(path===base+'performance-nutrition-reference')return snap('',{mode:'workshop'});
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
-      const rows=[[NutritionLogic.mealId(day(),id),sample],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
+      const older=NutritionLogic.parseMeal(yesterday(),id,{name:'Repas de la veille',type:'Dîner',protein:20});
+      const rows=[[NutritionLogic.mealId(day(),id),sample],[NutritionLogic.mealId(yesterday(),id),older],[`piliers-v1-${yesterday()}`,{sleep:{target:450,night:420,nap:0},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}}],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
       return list(rows.map(([key,value])=>snap(key,value)));
      }
      return {...list([]),...snap('',journal.get(path))};
@@ -70,7 +73,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.goto(origin);
  await page.getByRole('heading',{name:'Mes quatre piliers'}).waitFor();
  const nav=page.getByRole('navigation',{name:'Les quatre piliers'});
- assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Nutrition','Mobilité','Mental']);
+ assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Diet','Mobilité','Mental']);
  assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),'fixed');
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
@@ -83,6 +86,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('input[name=nap]').fill('20');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('24 / 25 · Déclaré').waitFor();
+ const yesterday=await page.evaluate(()=>HealthLogic.lastDays(new Date(),2)[0]);
+ await page.getByLabel('Journée',{exact:true}).fill(yesterday);
+ assert.equal(await page.locator('input[name=night]').inputValue(),'420');
+ assert.equal(await page.locator('input[name=night]').isEnabled(),false);
+ await page.getByRole('button',{name:'Aujourd’hui',exact:true}).click();
+ assert.equal(await page.locator('input[name=night]').inputValue(),'405');
+
  await page.getByRole('button',{name:'Mental',exact:true}).click();
  await page.locator('select[name=social]').selectOption('yes');
  await page.locator('select[name=emotion]').selectOption('no');
@@ -93,7 +103,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('25 / 25 · Déclaré').waitFor();
 
- await page.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.getByRole('button',{name:'Diet',exact:true}).click();
  await page.getByText('Repère de comparaison · 100 %').waitFor();
  assert.equal(await page.locator('.pn-chart-bar').count(),4);
  assert.equal(await page.locator('.pn-chart-bar').evaluateAll(bars=>new Set(bars.map(x=>x.style.background)).size),4);
@@ -119,14 +129,19 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(meal.value.name,'Déjeuner');
  assert.match(photo.value.jpeg,/^data:image\/jpeg;base64,/);
  assert.equal(await page.locator('#home-nutrition-root').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
- await page.getByText('Autres outils du Général').click();
- await page.getByRole('button',{name:'Santé',exact:true}).click();
- await page.locator('[data-sante-mod="performance"]').click();
- await page.locator('#performance-root #pn-list').getByText('Déjeuner',{exact:true}).waitFor();
- await page.locator('.nav-btn[data-view="accueil"]').click();
+ await page.locator('#home-nutrition-root #pn-list').getByText('Déjeuner',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).click();
+ await page.locator('#pn-name').fill('En-cas saisi à la main');
+ await page.getByRole('button',{name:'Enregistrer le repas'}).click();
+ await page.locator('#pn-list').getByText('En-cas saisi à la main',{exact:true}).waitFor();
+ await page.getByLabel('Journée',{exact:true}).fill(yesterday);
+ await page.locator('#pn-list').getByText('Repas de la veille',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).isVisible(),false);
+ await page.getByRole('button',{name:'Aujourd’hui',exact:true}).click();
+ await page.locator('#pn-list').getByText('En-cas saisi à la main',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.getByText('24 / 25 · Déclaré').waitFor();
- await page.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.getByRole('button',{name:'Diet',exact:true}).click();
  await page.locator('#home-nutrition-root').getByText('27 g',{exact:true}).waitFor();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
