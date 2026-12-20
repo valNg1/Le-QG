@@ -11,6 +11,10 @@
  function dateText(d,options){return new Date(d+'T12:00:00').toLocaleDateString('fr-FR',options);}
  const answer=(value,label,key)=>`<label>${label}<select name="${key}"><option value="">Non renseigné</option><option value="yes"${value===true?' selected':''}>Fait</option><option value="no"${value===false?' selected':''}>Non fait</option></select></label>`;
  const bool=v=>v==='yes'?true:v==='no'?false:null;
+ function withReadTimeout(promise){
+  let timer;
+  return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Lecture trop longue')),9000);})]).finally(()=>clearTimeout(timer));
+ }
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
@@ -69,7 +73,7 @@
    if(!valid())return;
    view?.close();view=null;
    el.innerHTML=`<nav class="lg-tabs" aria-label="Les quatre piliers">${[['home','Accueil'],...P.KEYS.map(k=>[k,titles[k]])].map(([k,label])=>`<button type="button" data-lg-tab="${k}" ${tab===k?'aria-current="page"':''}>${label}</button>`).join('')}</nav><p class="lg-message" role="status">${esc(error)}</p>${tab==='home'?dashboard():detail()}${failed?'<button type="button" data-lg-retry>Réessayer</button>':''}`;
-   if(tab==='nutrition'&&!loading&&!failed){
+   if(tab==='nutrition'){
     const past=selected!==date;
     const store=past?{...nutrition,getReference:async()=>N.parseReference(rows[selected]?.nutrition?.reference)}:nutrition;
     view=U.mount(el.querySelector('#home-nutrition-root'),{date:selected,store,valid,onBusy:()=>{},compact:true,showJournal:true,readOnly:past,onChange:async()=>refreshNutrition(true)});
@@ -84,7 +88,7 @@
    if(!valid())return;
    const current=++request;
    try{
-    const [meals,reference]=await Promise.all([nutrition.list(date),nutrition.getReference()]);
+    const [meals,reference]=await withReadTimeout(Promise.all([nutrition.list(date),nutrition.getReference()]));
     if(!valid()||current!==request)return;
     const value={progress:P.nutritionProgress(N.totals(meals),reference),reference};
     const hasInput=meals.some(row=>N.CHART_KEYS.some(k=>typeof row[k]==='number'));
@@ -97,7 +101,8 @@
     const node=el.querySelector('#lg-detail-score');
     if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=s.points+' / 25 · '+states[s.status];}
     if(tab==='home'&&!loading&&(changed||changedCount))render();
-    if(changed)await dayRef().set({nutrition:value},{merge:true});
+    // La sauvegarde du score dérivé ne doit jamais bloquer la lecture des repas.
+    if(changed)void dayRef().set({nutrition:value},{merge:true}).catch(()=>{if(valid()&&current===request)message('Repas disponibles ; synchronisation du score indisponible.');});
    }catch(_){if(valid()&&current===request)message('Impossible de synchroniser le suivi Diet. Tes repas restent dans le journal.');}
   }
   function queueNutritionRefresh(){
@@ -108,17 +113,25 @@
   async function load(){
    try{
     loading=true;failed=false;error='';render();
-    const [docs,conf]=await Promise.all([
+    const [docs,conf]=await withReadTimeout(Promise.all([
      own().orderBy(documentId).startAt(prefix+first).endAt(prefix+date).get({source:'server'}),
      own().doc(prefix+'settings').get({source:'server'})
-    ]);
+    ]));
     if(!valid())return;
     rows={};docs.forEach(d=>{const k=d.id.slice(prefix.length);if(days.includes(k))rows[k]=d.data();});
     settings=conf.exists?conf.data():{};
     await refreshNutrition(false);
     if(valid()&&!unwatch)unwatch=nutrition.watch(date,queueNutritionRefresh);
-   }catch(_){if(valid()){failed=true;error='Historique indisponible. Réessaie avant de saisir.';}}
-   finally{loading=false;render();}
+   }catch(_){if(valid()){failed=true;error='Les scores ne sont pas disponibles. Le journal Diet reste accessible depuis son onglet.';}}
+   finally{
+    loading=false;
+    if(valid()&&tab==='nutrition'&&view){
+     const score=P.dayScore(rows[selected]).pillars.nutrition;
+     const node=el.querySelector('#lg-detail-score');
+     if(node)node.textContent=failed?'Score indisponible':score.points+' / 25 · '+states[score.status];
+     if(error)message(error);
+    }else render();
+   }
   }
   const busy=()=>saving||view?.isBusy()===true;
   const hasDraft=()=>dirty||view?.isDirty()===true;

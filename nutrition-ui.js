@@ -12,7 +12,13 @@
  function createStore(db,documentId,uid,getUid){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
   const data=()=>{check();return db.collection('users').doc(uid).collection('data');};
-  const read=async q=>{const snap=await q.get({source:'server'});check();return snap;};
+  const read=async q=>{
+   let timer;
+   try{
+    const snap=await Promise.race([q.get({source:'server'}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Lecture trop longue')),9000);})]);
+    check();return snap;
+   }finally{clearTimeout(timer);}
+  };
   const query=(kind,date)=>{const start=N.prefix(kind)+(date?date+'-':'');return data().orderBy(documentId).startAt(start).endAt(start+'\uf8ff');};
   async function refs(date){
    if(date)N.mealId(date,'00000000-0000-0000-0000-000000000000');
@@ -201,7 +207,7 @@
   $('cancel').addEventListener('click',()=>{if(!dirty||confirm('Abandonner cette saisie ?'))reset();});
   for(const key of ['camera-file','gallery-file'])$(key).addEventListener('change',async e=>{
    const file=e.target.files[0];if(!file||busy||!valid())return;const token=++photoToken;lock(true);message('Compression locale de la photo…');
-   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);$('photo-state').textContent='Photo prête à être enregistrée.';$('remove-photo').hidden=false;message('');}}
+   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);$('photo-state').textContent='Photo prête. Appuie sur « Enregistrer le repas » pour la garder dans ton journal.';$('remove-photo').hidden=false;message('');}}
    catch(_){message('Image illisible ou trop volumineuse. Essaie une photo JPEG.',true);}
    finally{if(valid())lock(false);}
   });
@@ -210,7 +216,7 @@
    if(!valid()||busy||!loaded)return;
    let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
    lock(true);message('Enregistrement…');
-   try{const saved=await store.save(row,photo);if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message('Repas enregistré · compteurs actualisés.');void onChange();}
+   try{const saved=await store.save(row,photo);if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message(saved.hasPhoto&&N.CHART_KEYS.every(k=>saved[k]===null)?'Photo enregistrée. Saisis les apports pour mettre le graphique à jour.':'Repas enregistré · compteurs actualisés.');void onChange();}
    catch(_){message('Enregistrement impossible. La saisie reste disponible.',true);}
    finally{if(valid())lock(false);}
   });

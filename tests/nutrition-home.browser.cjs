@@ -41,6 +41,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const yesterday=()=>HealthLogic.lastDays(new Date(),2)[0];
   const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
+  const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
   const referenceWatchers=new Set();
   let referenceMode='none';
   window.changeReferenceFromAnotherSession=(mode,notify=true)=>{referenceMode=mode;if(notify)for(const listener of referenceWatchers)listener({metadata:{fromCache:false}});};
@@ -50,7 +51,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
@@ -81,6 +82,12 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ await nav.getByRole('button',{name:'Diet',exact:true}).click();
+ await page.locator('#pn-list').getByText('Petit déjeuner',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).isEnabled(),true);
+ await page.evaluate(()=>window.finishScoreWrite());
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+
  const dietCard=page.locator('.lg-tile.nutrition');
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
