@@ -33,6 +33,34 @@
    return [k,{total:known.length?Math.round(known.reduce((a,r)=>a+r[k],0)*10)/10:null,count:known.length,estimated:known.filter(r=>r.source==='estimate').length}];
   }));
  }
+
+ const CHART_KEYS=['protein','carbs','fat','fiber'];
+ const COLORS={protein:'#6199df',carbs:'#e6ae4b',fat:'#ab85df',fiber:'#59b88b'};
+ const WORKSHOP={protein:110,carbs:292,fat:58,fiber:30};
+ function parseReference(input={}){
+  const mode=input.mode??'none';
+  if(!['none','workshop','custom'].includes(mode))throw Error('Mode de comparaison invalide.');
+  if(mode!=='custom')return {mode};
+  const result={mode};
+  for(const k of CHART_KEYS){const value=num(input[k],FIELDS[k][2],FIELDS[k][0]);if(value==null||value<=0)throw Error('Renseigne un repère positif pour chaque apport.');result[k]=value;}
+  return result;
+ }
+ function chartModel(t,reference={mode:'none'}){
+  const pref=parseReference(reference),ref=pref.mode==='workshop'?WORKSHOP:pref.mode==='custom'?pref:null;
+  const bars=CHART_KEYS.map(k=>{
+   const stat=t[k],value=stat.total===null?null:ref?Math.round(stat.total/ref[k]*100):stat.total;
+   return {key:k,label:FIELDS[k][0],color:COLORS[k],total:stat.total,count:stat.count,estimated:stat.estimated,reference:ref?ref[k]:null,value};
+  });
+  const peak=Math.max(0,...bars.map(b=>b.value??0));
+  const baseline=ref?100:10;
+  // 4–6 graduations lisibles, valeurs réelles toujours visibles et non plafonnées.
+  const extent=Math.max(baseline,peak*1.12);
+  const raw=extent/5,mag=10**Math.floor(Math.log10(raw));
+  const step=[1,2,2.5,5,10].map(n=>n*mag).find(v=>v>=raw)||10*mag;
+  const max=Math.ceil(extent/step)*step;
+  const ticks=Array.from({length:Math.round(max/step)+1},(_,i)=>Math.round(i*step*100)/100);
+  return {bars,unit:ref?'%':'g',target:ref?100:null,max,ticks};
+ }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto};
 });

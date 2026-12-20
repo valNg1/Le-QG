@@ -7,6 +7,7 @@
  'use strict';
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=x=>Number(x).toLocaleString('fr-FR',{maximumFractionDigits:1});
+ const referenceId='performance-nutrition-reference';
  const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
  function createStore(db,documentId,uid,getUid){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
@@ -18,10 +19,12 @@
    const result=[];
    for(const kind of ['meal','photo']){
     const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
-   }return result;
+   }if(!date)result.push(data().doc(referenceId));return result;
   }
   return {
    refs,
+   async getReference(){const doc=await read(data().doc(referenceId));return N.parseReference(doc.exists?doc.data():{});},
+   async saveReference(pref){const clean=N.parseReference(pref);check();await data().doc(referenceId).set(clean);check();return clean;},
    async list(date){
     N.mealId(date,'00000000-0000-0000-0000-000000000000');
     const snap=await read(query('meal',date)),rows=[];
@@ -56,14 +59,38 @@
    throw Error('Image trop volumineuse après compression.');
   }finally{URL.revokeObjectURL(url);}
  }
+ function chartMarkup(model,pref,mealCount){
+  const pct=v=>Math.max(0,Math.min(100,v/model.max*100));
+  const note=pref.mode==='workshop'?'Exemple atelier sportif 73 kg : protéines 110–146 g, glucides env. 292 g, lipides 58–73 g, fibres env. 30 g. Les pourcentages utilisent la borne basse des fourchettes. Ces repères ne sont pas une cible individuelle.':pref.mode==='custom'?'Comparaison avec les repères personnels renseignés. 100 % est un point de référence, pas une limite maximale.':'Quantités cumulées en grammes. Choisis un repère pour afficher la comparaison en pourcentage.';
+  return `<div class="pn-chart-heading"><strong>Apports cumulés</strong><small>${model.unit==='%'?'% du repère':'Grammes'}</small></div>
+   <div class="pn-chart-frame">
+    <div class="pn-chart-axis" aria-hidden="true">${model.ticks.map(v=>`<span style="bottom:${pct(v)}%">${fmt(v)}${model.unit}</span>`).join('')}</div>
+    <div class="pn-chart-plot" aria-hidden="true">
+     ${model.ticks.map(v=>`<div class="pn-chart-gridline" style="bottom:${pct(v)}%"></div>`).join('')}
+     <div class="pn-chart-bars">${model.bars.map(b=>`<div class="pn-chart-slot">${b.value===null?'':`<div class="pn-chart-bar" style="height:${pct(b.value)}%;background:${b.color}"></div>`}<span class="pn-chart-number" style="bottom:${pct(b.value??0)}%;color:${b.color}">${b.value===null?'—':fmt(b.value)+model.unit}</span></div>`).join('')}</div>
+     ${model.target===null?'':`<div class="pn-chart-target" style="bottom:${pct(model.target)}%"></div>`}
+    </div>
+   </div>
+   <div class="pn-chart-labels">${model.bars.map(b=>`<div aria-label="${b.label} : ${b.total===null?'non renseigné':fmt(b.total)+' grammes'}${b.value!==null&&model.unit==='%'?', '+fmt(b.value)+' pour cent du repère':''}"><div class="pn-chart-key"><i style="background:${b.color}"></i><b>${b.label}</b></div><strong>${b.total===null?'—':fmt(b.total)+' g'}</strong>${b.reference===null?'':`<small>/ ${fmt(b.reference)} g</small>`}<small>${b.count}/${mealCount} saisis${b.estimated?' · '+b.estimated+' est.':''}</small></div>`).join('')}</div>
+   ${model.target===null?'':`<div class="pn-chart-legend"><i></i><span>Repère de comparaison · 100 %</span></div>`}
+   <p class="pd-help">${note} — = non renseigné.</p>`;
+ }
  function mount(el,{date,store,valid:parentValid,onBusy}){
-  let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0;
+  let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
   el.innerHTML=`
    <section class="pn-panel" aria-label="Repas et apports du jour">
     <h4>Mes apports du jour</h4>
+    <div id="pn-chart" class="pn-chart" aria-live="polite"></div>
     <div id="pn-totals" class="pn-metrics" aria-live="polite"></div>
+    <details class="pn-references" id="pn-reference-settings"><summary>Repère du graphique</summary>
+      <label>Comparer à<select form="pd-meal-form" id="pn-reference-mode"><option value="none">Sans repère · grammes</option><option value="workshop">Exemple atelier sportif · 73 kg</option><option value="custom">Mes repères personnels</option></select></label>
+      <p class="pd-help">L’exemple retrace les chiffres de l’atelier, sans calcul individuel. Pour tes repères personnels, utilise les valeurs définies avec un professionnel si besoin ; aucune cible ne t’est imposée.</p>
+      <div id="pn-reference-custom" class="pd-columns" hidden>${N.CHART_KEYS.map(k=>`<label>${N.FIELDS[k][0]} (g)<input form="pd-meal-form" type="number" min="0.1" max="10000" step="any" inputmode="decimal" id="pn-ref-${k}" placeholder="—"></label>`).join('')}</div>
+      <button type="button" class="pd-primary" id="pn-reference-save">Appliquer le repère</button>
+      <p class="pd-message" id="pn-reference-message" role="status"></p>
+    </details>
     <p class="pd-help">Totaux des repas et boissons déclarés, pas de l’alimentation complète si des valeurs manquent.</p>
     <details class="pn-references"><summary>Repères de l’atelier de Sébastien Calloud</summary>
      <p class="pd-help">Préparateur physique ACBB · atelier longévité, contextualisé pour des sportifs. Synthèse ADM à faire relire par l’intervenant.</p>
@@ -89,13 +116,36 @@
     <p id="pn-message" class="pd-message" role="status">Chargement des repas…</p>
    </section>`;
   function message(t,err=false){if(!valid())return;$('message').textContent=t;$('message').classList.toggle('pd-error',err);}
-  function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);onBusy(b);}
+  function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);if(!referenceAvailable)el.querySelectorAll('#pn-reference-settings input,#pn-reference-settings select,#pn-reference-settings button').forEach(x=>x.disabled=true);onBusy(b);}
   function render(){
    if(!valid())return;
    const totals=N.totals(rows);
-   $('totals').innerHTML=Object.entries(N.FIELDS).map(([k,[label,unit]])=>{const t=totals[k];return `<div class="pn-metric"><small>${label}</small><strong>${t.total===null?'—':fmt(t.total)+' '+unit}</strong><span>${t.count}/${rows.length} renseignés${t.estimated?' · '+t.estimated+' est.':''}</span></div>`;}).join('');
+   renderChart(totals);
+   const water=totals.water;
+   $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
    $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button></div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
+  function renderChart(totals=N.totals(rows)){
+   $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
+  }
+  function showReference(){
+   $('reference-mode').value=reference.mode;
+   $('reference-custom').hidden=reference.mode!=='custom';
+   for(const k of N.CHART_KEYS)$('ref-'+k).value=reference.mode==='custom'?reference[k]:'';
+   referenceDirty=false;
+  }
+  $('reference-mode').addEventListener('change',()=>{$('reference-custom').hidden=$('reference-mode').value!=='custom';referenceDirty=true;});
+  $('reference-custom').addEventListener('input',()=>{referenceDirty=true;});
+  $('reference-save').addEventListener('click',async()=>{
+   if(!valid()||busy||!loaded||!referenceAvailable)return;
+   const msg=$('reference-message');let clean;
+   try{clean=N.parseReference({mode:$('reference-mode').value,...Object.fromEntries(N.CHART_KEYS.map(k=>[k,$('ref-'+k).value]))});}
+   catch(err){msg.textContent=err.message;msg.classList.add('pd-error');return;}
+   lock(true);msg.textContent='Enregistrement…';msg.classList.remove('pd-error');
+   try{const saved=await store.saveReference(clean);if(!valid())return;reference=saved;showReference();renderChart();msg.textContent='Repère enregistré.';}
+   catch(_){if(valid()){msg.textContent='Enregistrement impossible. Réessaie.';msg.classList.add('pd-error');}}
+   finally{if(valid())lock(false);}
+  });
   function showPhoto(data){const box=$('preview');box.replaceChildren();box.hidden=!data;if(data){const image=document.createElement('img');image.alt='Photo du repas sélectionnée';image.src=data;box.append(image);}}
   function open(row){
    if(!valid()||busy||!loaded)return;
@@ -142,8 +192,8 @@
    try{const data=await store.photo(date,row.id);if(!valid())return;if(!data)throw Error();const image=document.createElement('img');image.alt='Photo du repas';image.src=data;box.replaceChildren(image);box.hidden=false;btn.textContent='Masquer la photo';}
    catch(_){message('Photo indisponible.',true);}finally{if(valid())lock(false);}
   });
-  lock(true);(async()=>{try{rows=await store.list(date);if(!valid())return;loaded=true;render();message('');}catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid())lock(false);}})();
-  return {isDirty:()=>dirty,isBusy:()=>busy,close(){closed=true;photo=undefined;rows=[];el.replaceChildren();}};
+  lock(true);(async()=>{try{const [meals,pref]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false}))]);if(!valid())return;rows=meals;reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;render();message('');}catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid())lock(false);}})();
+  return {isDirty:()=>dirty||referenceDirty,isBusy:()=>busy,close(){closed=true;photo=undefined;rows=[];el.replaceChildren();}};
  }
- return {createStore,mount,compress};
+ return {createStore,mount,compress,chartMarkup};
 });

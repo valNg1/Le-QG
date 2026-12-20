@@ -90,3 +90,30 @@
 #performance-root .pn-editor img,#performance-root .pn-view img{display:block;width:100%;max-height:300px;object-fit:contain;object-position:center;background:#111;border-radius:8px;margin:8px 0}
 #performance-root .pn-editor .pd-primary{margin-top:8px}
 #performance-root .pn-editor #pn-cancel{width:100%;margin-top:7px}
+/* Cockpit nutritionnel : un seul bar chart vertical, sans dépendance externe. */
+#performance-root .pn-chart{border:1px solid #414a43;border-radius:12px;padding:12px 8px 8px;background:var(--surface2,#222229);margin-bottom:8px;min-width:0}
+#performance-root .pn-chart-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 3px;margin-bottom:24px}
+#performance-root .pn-chart-heading strong{font-size:13px;font-weight:700}
+#performance-root .pn-chart-heading small{white-space:nowrap}
+#performance-root .pn-chart-frame{height:194px;display:grid;grid-template-columns:37px minmax(0,1fr);gap:4px;padding-right:2px}
+#performance-root .pn-chart-axis,#performance-root .pn-chart-plot{height:100%;position:relative;min-width:0}
+#performance-root .pn-chart-axis span{position:absolute;right:2px;font-size:10px;color:#aab1b4;white-space:nowrap;transform:translateY(50%);line-height:1}
+#performance-root .pn-chart-gridline{position:absolute;left:0;right:0;border-top:1px solid #42474c;pointer-events:none}
+#performance-root .pn-chart-bars{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#performance-root .pn-chart-slot{position:relative;height:100%;display:flex;justify-content:center;align-items:flex-end;min-width:0}
+#performance-root .pn-chart-bar{width:63%;max-width:52px;border-radius:5px 5px 0 0;min-width:10px}
+#performance-root .pn-chart-number{position:absolute;font-size:12px;line-height:1.1;font-weight:800;transform:translateY(-5px);white-space:nowrap;z-index:2;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+#performance-root .pn-chart-target{position:absolute;left:0;right:0;border-top:2px dashed #e97575;z-index:1;pointer-events:none}
+#performance-root .pn-chart-labels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-left:41px;margin-top:8px;padding-right:2px;text-align:center}
+#performance-root .pn-chart-labels>div{display:flex;align-items:center;flex-direction:column;gap:2px;min-width:0}
+#performance-root .pn-chart-key{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;font-size:10px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
+#performance-root .pn-chart-key i{width:7px;height:7px;border-radius:2px;flex-shrink:0}
+#performance-root .pn-chart-labels strong{font-size:13px;font-weight:750;overflow-wrap:anywhere;line-height:1.2}
+#performance-root .pn-chart-labels small{font-size:9px;overflow-wrap:anywhere;line-height:1.2}
+#performance-root .pn-chart-legend{display:flex;align-items:center;justify-content:center;gap:7px;margin:12px 0 4px;color:#d9c0c0;font-size:11px}
+#performance-root .pn-chart-legend i{width:25px;border-top:2px dashed #e97575}
+#performance-root .pn-chart .pd-help{font-size:11px}
+#performance-root .pn-water{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+#performance-root .pn-water strong{font-size:17px}
+#performance-root .pn-water span{text-align:right}
+@media(max-width:355px){#performance-root .pn-chart{padding:10px 5px 7px}#performance-root .pn-chart-frame{grid-template-columns:29px minmax(0,1fr);gap:3px}#performance-root .pn-chart-labels{margin-left:32px;gap:2px}#performance-root .pn-chart-key{font-size:9px}#performance-root .pn-chart-number{font-size:10px}#performance-root .pn-chart-labels strong{font-size:11px}}

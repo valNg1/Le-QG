@@ -102,3 +102,13 @@ test('suppression individuelle retire les deux documents sans toucher au journal
  assert.equal((await n.list(D)).length,0);assert.equal(await n.photo(D,ID),null);
  assert.equal((await f.store.loadJournal(D,D))[D].sleepHours,7);
 });
+test('les repères graphiques sont une préférence privée, supprimée avec le journal complet seulement',async()=>{
+ const f=fixture(),n=f.store.nutrition,key='users/alice/data/performance-nutrition-reference';
+ assert.deepEqual(await n.getReference(),{mode:'none'});
+ await n.saveReference({mode:'workshop'});
+ assert.deepEqual(await n.getReference(),{mode:'workshop'});
+ await f.store.deleteDay(D);assert.ok(f.journal.has(key));
+ f.changeUid('bob');await assert.rejects(n.getReference(),/Session terminée/);
+ await assert.rejects(n.saveReference({mode:'none'}),/Session terminée/);
+ f.changeUid('alice');await f.store.eraseJournal();assert.equal(f.journal.has(key),false);
+});

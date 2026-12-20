@@ -17,3 +17,9 @@ Batch atomique repas + photo. Suppression du jour et effacement global couvrent 
 3. Ajouter une collation avec protéines 10 g et fibres non renseignées : protéines 35 g, fibres 8 g et 1/2 déclarés.
 4. Actualiser ; afficher la photo à la demande ; modifier puis supprimer la collation ; tester autre date et reconnexion.
 5. Contrôler que les photos sont supprimées avec le repas ou la journée, et que sommeil, activité, pas et compte d’un autre utilisateur restent intacts.
+
+## 3.3.82 — Cockpit graphique
+- Graphique unique à quatre barres verticales, couleurs fixes, totaux en grammes, nombre de repas renseignés et estimations.
+- Sans repère par défaut ; sélection explicite d'un exemple atelier sportif (73 kg, comparaison sur borne basse) ou de quatre repères personnels. Ligne de référence 100 %, graduations dynamiques et dépassements visibles sans jugement.
+- Préférence privée document performance-nutrition-reference ; effacement global avec le journal, conservation lors d'une suppression par jour. Aucun accès supplémentaire, aucune API ni bibliothèque payante.
+- Recette : choisir exemple atelier puis enregistrer, déclarer protéines 73 g/glucides 196 g/lipides 75 g/fibres 10 g sur une journée de test, vérifier 66/67/129/33 %, puis modifier, supprimer et actualiser. La journée réelle est à renseigner par son titulaire.

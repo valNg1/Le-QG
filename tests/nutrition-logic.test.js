@@ -31,3 +31,46 @@ test('identifiants distincts et photos JPEG bornées',()=>{
  assert.throws(()=>N.parsePhoto('data:image/jpeg;base64,'+'A'.repeat(350001)));
  assert.equal(N.parsePhoto('data:image/jpeg;base64,/9j/2Q=='),'data:image/jpeg;base64,/9j/2Q==');
 });
+test('le graphique reste en grammes sans repère ; les valeurs absentes ne deviennent pas zéro',()=>{
+ const meal=N.parseMeal(D,ID,{name:'Repas',protein:0,carbs:40});
+ const chart=N.chartModel(N.totals([meal]),N.parseReference());
+ assert.equal(chart.unit,'g');assert.equal(chart.target,null);
+ assert.equal(chart.bars[0].value,0);assert.equal(chart.bars[1].value,40);
+ assert.equal(chart.bars[2].value,null);assert.ok(chart.max>=40);
+});
+test('repère de l’atelier uniquement sur choix explicite, ligne à 100 et valeurs au-delà visibles',()=>{
+ const meal=N.parseMeal(D,ID,{name:'Repas',protein:73,carbs:196,fat:75,fiber:10,source:'estimate'});
+ const chart=N.chartModel(N.totals([meal]),N.parseReference({mode:'workshop'}));
+ assert.equal(chart.unit,'%');assert.equal(chart.target,100);assert.ok(chart.max>129);
+ assert.deepEqual(chart.bars.map(b=>b.value),[66,67,129,33]);
+ assert.equal(chart.bars[2].total,75);assert.equal(chart.bars[2].reference,58);
+ assert.deepEqual(chart.bars.map(b=>b.count),[1,1,1,1]);
+ assert.equal(chart.bars[0].estimated,1);
+});
+test('les repères personnalisés doivent tous être positifs et explicitement saisis',()=>{
+ assert.throws(()=>N.parseReference({mode:'custom',protein:0,carbs:200,fat:60,fiber:30}));
+ assert.throws(()=>N.parseReference({mode:'custom',protein:100,carbs:200,fat:60}));
+ const ref=N.parseReference({mode:'custom',protein:100,carbs:200,fat:60,fiber:30});
+ const chart=N.chartModel(N.totals([N.parseMeal(D,ID,{name:'Repas',protein:20})]),ref);
+ assert.equal(chart.bars[0].value,20);assert.equal(chart.bars[1].value,null);
+ assert.throws(()=>N.parseReference({mode:'unexpected'}));
+});
+test('l’axe n’explose pas en nombre de graduations avec des valeurs atypiques',()=>{
+ const ref=N.parseReference({mode:'custom',protein:0.1,carbs:200,fat:60,fiber:30});
+ const chart=N.chartModel(N.totals([N.parseMeal(D,ID,{name:'Repas',protein:9999})]),ref);
+ assert.ok(chart.max>=chart.bars[0].value);
+ assert.ok(chart.ticks.length<=8);
+});
+test('le rendu fusionne quatre barres, légende et repère sans plafonner les apports',()=>{
+ const {chartMarkup}=require('../nutrition-ui');
+ const ref=N.parseReference({mode:'workshop'}), model=N.chartModel(N.totals([N.parseMeal(D,ID,{name:'Repas',protein:73,carbs:196,fat:75,fiber:10})]),ref);
+ const html=chartMarkup(model,ref,1);
+ assert.equal((html.match(/class="pn-chart-bar"/g)||[]).length,4);
+ assert.match(html,/129%/);
+ assert.match(html,/Repère de comparaison · 100 %/);
+ assert.match(html,/75 g/);
+ assert.match(html,/58 g/);
+ for(const color of ['#6199df','#e6ae4b','#ab85df','#59b88b'])assert.ok(html.includes(color));
+ const noData=chartMarkup(N.chartModel(N.totals([]),{mode:'none'}),{mode:'none'},0);
+ assert.ok(!noData.includes('class="pn-chart-bar"'));assert.ok(!noData.includes('class="pn-chart-target"'));assert.match(noData,/non renseigné/);
+});
