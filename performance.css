@@ -61,3 +61,32 @@
 #performance-root .pd-no{color:#d8d8dd;background:#37373d}
 #performance-root .pd-privacy button{color:#ffb8ba;width:100%}
 @media(max-width:340px){#performance-root .pd-columns{grid-template-columns:1fr}#performance-root .pd-axis,#performance-root .pd-panel{padding:10px}#performance-root .pd-metric strong{font-size:13px}}
+/* Nutrition : compteur déclaratif, pas de score ni de cible imposée. */
+#performance-root .pn-panel{border-top:1px solid #3c5044;margin-top:12px;padding-top:13px}
+#performance-root .pn-panel h4{font-size:15px;margin:0 0 7px;color:#a6e2bb}
+#performance-root .pn-panel [hidden]{display:none!important}
+#performance-root .pn-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#performance-root .pn-metric{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:10px;background:#25342c;border:1px solid #384e40;min-width:0}
+#performance-root .pn-metric strong{font-size:20px;line-height:1.15;overflow-wrap:anywhere;color:#bceacb}
+#performance-root .pn-metric span{font-size:10px;color:#b5c4ba}
+#performance-root .pn-references{background:var(--surface2,#222229);border:1px solid #3c5044;border-radius:10px;padding:11px;margin:12px 0}
+#performance-root .pn-references summary{font-size:13px;color:#bceacb}
+#performance-root .pn-references p{font-size:12px}
+#performance-root .pn-references a{color:#a6e2bb}
+#performance-root .pn-references dl{margin:8px 0;font-size:12px}
+#performance-root .pn-references dl div{display:flex;justify-content:space-between;gap:9px;padding:6px 0;border-bottom:1px solid #414a43}
+#performance-root .pn-references dd{margin:0;text-align:right;font-weight:600}
+#performance-root .pn-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:15px 0 8px}
+#performance-root .pn-header h4{margin:0}
+#performance-root .pn-meal,#performance-root .pn-editor{background:var(--surface2,#222229);padding:11px;border:1px solid #414941;border-radius:10px;margin:8px 0}
+#performance-root .pn-meal strong{overflow-wrap:anywhere}
+#performance-root .pn-meal p{font-size:12px;overflow-wrap:anywhere}
+#performance-root .pn-actions{display:flex;gap:5px;flex-wrap:wrap}
+#performance-root .pn-actions button{font-size:11px;min-height:36px;padding:6px 8px}
+#performance-root .pn-camera{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+#performance-root .pn-camera label{display:grid;place-items:center;min-height:44px;background:#324838;border:1px solid #507458;border-radius:8px;text-align:center;padding:6px;cursor:pointer;margin:0;color:#e3f5e5}
+#performance-root .pn-camera input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;min-height:0;padding:0}
+#performance-root .pn-camera:focus-within{outline:2px solid #91dbb0;outline-offset:2px;border-radius:8px}
+#performance-root .pn-editor img,#performance-root .pn-view img{display:block;width:100%;max-height:300px;object-fit:contain;object-position:center;background:#111;border-radius:8px;margin:8px 0}
+#performance-root .pn-editor .pd-primary{margin-top:8px}
+#performance-root .pn-editor #pn-cancel{width:100%;margin-top:7px}

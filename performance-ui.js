@@ -1,9 +1,9 @@
 /* Le Général — journal Performance durable. Aucune donnée locale, aucune télémétrie.
    Dépendances existantes : Firebase compat et HealthLogic. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./performance-logic.js'),require('./health-logic.js'));
-  else root.PerformanceUI=factory(root.PerformanceLogic,root.HealthLogic);
-})(typeof self!=='undefined'?self:this,function(P,H){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./performance-logic.js'),require('./health-logic.js'),require('./nutrition-ui.js'));
+  else root.PerformanceUI=factory(root.PerformanceLogic,root.HealthLogic,root.NutritionUI);
+})(typeof self!=='undefined'?self:this,function(P,H,N){
   'use strict';
   const labels={sleep:'Sommeil',nutrition:'Nutrition',activity:'Activité physique'};
   const stateLabel={done:'Fait',partial:'En partie',no:'Pas fait'};
@@ -20,7 +20,8 @@
     const data=()=>owner().collection('data');
     const read=async q=>{const snap=await q.get({source:'server'});check();return snap;};
     const range=(from,to)=>data().orderBy(documentId).startAt(P.dayId(from)).endAt(P.dayId(to));
-    return {
+    const nutrition=N.createStore(db,documentId,uid,getUid);
+    return {nutrition,
       async loadJournal(from,to){
         const snap=await read(range(from,to));const result={};
         snap.forEach(doc=>{const d=P.dateFromId(doc.id);if(d){const row=P.readDay(d,doc.data());if(!row)throw Error('Une journée du journal est illisible.');result[d]=row;}});
@@ -33,24 +34,24 @@
       },
       async getGoals(){const doc=await read(data().doc(goalId));return P.parseGoals(doc.exists?doc.data():{});},
       async saveDay(row){const clean=P.parseDay(row.date,row);check();await data().doc(P.dayId(clean.date)).set(clean);check();},
-      async deleteDay(date){check();await data().doc(P.dayId(date)).delete();check();},
+      async deleteDay(date){check();const refs=[data().doc(P.dayId(date)),...await nutrition.refs(date)];for(let i=0;i<refs.length;i+=400){check();const batch=db.batch();refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit();check();}},
       async saveGoals(goals){const clean=P.parseGoals(goals);check();await data().doc(goalId).set(clean);check();},
       async eraseJournal(){
         const snap=await read(data().orderBy(documentId).startAt(P.PREFIX).endAt(P.PREFIX+'\uf8ff'));
         const refs=[];snap.forEach(doc=>{if(P.dateFromId(doc.id))refs.push(doc.ref);});
-        refs.push(data().doc(goalId));
+        refs.push(data().doc(goalId),...await nutrition.refs());
         for(let i=0;i<refs.length;i+=400){check();const batch=db.batch();refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit();check();}
       }
     };
   }
   let active=null;
-  function close(){if(active){active.root.replaceChildren();active=null;}}
+  function close(){if(active){active.nutrition?.close();active.root.replaceChildren();active=null;}}
   const statusOptions='<option value="">Non renseignée</option><option value="done">Faite</option><option value="partial">En partie</option><option value="no">Pas faite</option>';
   function mount(el,{uid,getUid,store}){
     close();
     if(!uid||getUid()!==uid){el.textContent='Connectez-vous pour accéder à votre journal personnel.';return;}
     const now=new Date(), days=H.lastDays(now,30), today=days[days.length-1];
-    const c={root:el,uid,store,days,today,selected:today,journal:{},steps:{},goals:P.parseGoals({}),period:7,loaded:false,stepsState:'loading',busy:false,dirty:false,goalsDirty:false};
+    const c={root:el,uid,store,days,today,selected:today,journal:{},steps:{},goals:P.parseGoals({}),period:7,loaded:false,stepsState:'loading',busy:false,dirty:false,goalsDirty:false,nutrition:null,nutritionBusy:false};
     active=c;
     const valid=()=>active===c&&getUid()===uid;
     const $=id=>el.querySelector('#'+id);
@@ -64,9 +65,10 @@
             <div class="pd-columns"><label>Durée (heures)<input id="pd-sleep-hours" name="sleepHours" type="number" min="0" max="24" step="any" inputmode="decimal" placeholder="—"></label><label>Qualité ressentie<select id="pd-sleep-quality" name="sleepQuality"><option value="">—</option><option value="1">1 · Très faible</option><option value="2">2 · Faible</option><option value="3">3 · Moyenne</option><option value="4">4 · Bonne</option><option value="5">5 · Très bonne</option></select></label></div>
             <label class="pd-habit"><span id="pd-label-sleep">Habitude sommeil</span><select id="pd-sleep-habit" name="sleepHabit">${statusOptions}</select></label>
           </article>
-          <article class="pd-axis pd-nutrition"><div class="pd-head"><span class="pd-icon" aria-hidden="true">◉</span><div><h3>Nutrition</h3><small>Saisie manuelle · sans comptage calorique</small></div></div>
+          <article class="pd-axis pd-nutrition"><div class="pd-head"><span class="pd-icon" aria-hidden="true">◉</span><div><h3>Nutrition</h3><small>Repas, apports et habitudes · saisie manuelle</small></div></div>
             <label class="pd-habit"><span id="pd-label-nutrition">Habitude nutrition</span><select id="pd-nutrition-habit" name="nutritionHabit">${statusOptions}</select></label>
             <label>Notes ou ressenti (facultatif)<textarea id="pd-nutrition-note" name="nutritionNote" maxlength="500" rows="2" placeholder="Ce qui m’a aidé aujourd’hui…"></textarea></label>
+            <div id="pd-meals"></div>
           </article>
           <article class="pd-axis pd-activity"><div class="pd-head"><span class="pd-icon" aria-hidden="true">↗</span><div><h3>Activité physique</h3><small>Mes mouvements et séances</small></div></div>
             <div class="pd-sync" id="pd-steps-source" role="status">Lecture des pas…</div>
@@ -79,6 +81,7 @@
         </fieldset>
         <p id="pd-save-status" role="status" class="pd-message"></p>
       </form>
+      <form id="pd-meal-form" autocomplete="off"></form>
       <details class="pd-panel" id="pd-goal-panel"><summary>Mes trois habitudes</summary><p>Choisissez librement une habitude réaliste pour chaque axe. Sans objectif imposé.</p>
         <form id="pd-goals-form"><fieldset id="pd-goals-fields" disabled>
           <label>Sommeil<input id="pd-goal-sleep" name="sleep" maxlength="160" placeholder="Ex. préparer mon coucher"></label>
@@ -91,13 +94,18 @@
         <div id="pd-summary"></div><div id="pd-history"></div>
         <p class="pd-help">— = non renseigné. La revue décrit vos observations, pas votre état de santé. Les habitudes enregistrées correspondent aux journées saisies.</p>
       </section>
-      <details class="pd-panel pd-privacy"><summary>Données et confidentialité</summary><p>Les saisies sont enregistrées dans votre espace personnel Firebase, distinct des données familiales. Le journal réutilise les pas disponibles dans « Santé &amp; Équilibre » ; il ne collecte pas de données supplémentaires via le téléphone. Aucune donnée n’est envoyée à une IA.</p><button type="button" id="pd-erase" class="pd-secondary" disabled>Effacer mon journal et mes habitudes</button><p class="pd-help">Ne supprime pas les pas synchronisés ni les autres données du Général.</p></details>`;
+      <details class="pd-panel pd-privacy"><summary>Données et confidentialité</summary><p>Les saisies sont enregistrées dans votre espace personnel Firebase, distinct des données familiales. Le journal réutilise les pas disponibles dans « Santé &amp; Équilibre » ; il ne collecte pas de données supplémentaires via le téléphone. Photos facultatives, compressées sur ton appareil et stockées séparément dans ton espace personnel ; téléchargées seulement à la demande. Aucune donnée ni photo n’est envoyée à une IA.</p><button type="button" id="pd-erase" class="pd-secondary" disabled>Effacer mon journal, repas, photos et habitudes</button><p class="pd-help">Ne supprime pas les pas synchronisés ni les autres données du Général.</p></details>`;
     const fields=$('pd-form'),goalsForm=$('pd-goals-form');
     function message(id,text,error=false){if(!valid())return;const el=$(id);el.textContent=text;el.classList.toggle('pd-error',error);}
     function lock(){
-      const disabled=!c.loaded||c.busy;
-      $('pd-fields').disabled=disabled;$('pd-goals-fields').disabled=disabled;$('pd-erase').disabled=disabled;$('pd-refresh').disabled=c.busy;$('pd-date').disabled=c.busy||!c.loaded;
+      const disabled=!c.loaded||c.busy||c.nutritionBusy;
+      $('pd-fields').disabled=disabled;$('pd-goals-fields').disabled=disabled;$('pd-erase').disabled=disabled;$('pd-refresh').disabled=c.busy||c.nutritionBusy;$('pd-date').disabled=c.busy||c.nutritionBusy||!c.loaded;
     }
+    function mountNutrition(){
+      c.nutrition?.close();c.nutritionBusy=false;
+      c.nutrition=N.mount($('pd-meals'),{date:c.selected,store:store.nutrition,valid,onBusy:b=>{c.nutritionBusy=b;lock();}});
+    }
+    $('pd-meal-form').addEventListener('submit',e=>e.preventDefault());
     function fill(){
       if(!valid())return;
       const row=c.journal[c.selected]||P.parseDay(c.selected,{});
@@ -129,20 +137,21 @@
         return `<tr><td><button type="button" data-pd-day="${d}"${d===c.selected?' aria-current="date"':''}>${esc(dayFmt(d))}</button></td><td>${row?.sleepHours!=null?fmt(row.sleepHours)+' h':badge(row?.sleepHabit)}</td><td>${badge(row?.nutritionHabit)}</td><td>${row?.activityMinutes!=null?fmt(row.activityMinutes)+' min':steps.value!=null?fmt(steps.value)+' pas':badge(row?.activityHabit)}</td></tr>`;}).join('')}</tbody></table></div>`;
     }
     function switchDay(day){
-      if(!valid()||!c.loaded||c.busy||!c.days.includes(day)){ $('pd-date').value=c.selected;return;}
+      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!c.days.includes(day)){ $('pd-date').value=c.selected;return;}
       if(day===c.selected)return;
-      if(c.dirty&&!confirm('Changer de jour sans enregistrer la saisie ?')){$('pd-date').value=c.selected;return;}
-      c.selected=day;message('pd-save-status','');fill();
+      if((c.dirty||c.nutrition?.isDirty())&&!confirm('Changer de jour sans enregistrer la saisie ?')){$('pd-date').value=c.selected;return;}
+      c.selected=day;message('pd-save-status','');fill();mountNutrition();
     }
     async function load(){
-      if(!valid()||c.busy)return;
+      if(!valid()||c.busy||c.nutritionBusy)return;
+      c.nutrition?.close();c.nutrition=null;
       c.busy=true;c.loaded=false;c.stepsState='loading';c.steps={};lock();message('pd-load-status','Chargement du journal…');renderSteps();renderReview();
       const loadToken=Symbol();c.loadToken=loadToken;
       const currentLoad=()=>valid()&&c.loadToken===loadToken;
       const stepPromise=store.loadSteps(c.days[0],c.today).then(v=>{if(currentLoad()){c.steps=v;c.stepsState='ok';renderSteps();renderReview();}},()=>{if(currentLoad()){c.steps={};c.stepsState='error';renderSteps();renderReview();}});
       try{
         const [journal,goals]=await Promise.all([store.loadJournal(c.days[0],c.today),store.getGoals()]);
-        if(!valid())return;c.journal=journal;c.goals=goals;c.loaded=true;fill();fillGoals();message('pd-load-status','Toutes les saisies sont facultatives.');
+        if(!valid())return;c.journal=journal;c.goals=goals;c.loaded=true;fill();fillGoals();mountNutrition();message('pd-load-status','Toutes les saisies sont facultatives.');
       }catch(_){if(valid()){c.journal={};c.goals=P.parseGoals({});fill();fillGoals();message('pd-load-status','Lecture du journal impossible. Réessayez ; aucune donnée existante ne sera remplacée.',true);}}
       finally{if(valid()){c.busy=false;lock();} }
       await stepPromise;
@@ -151,12 +160,12 @@
     fields.addEventListener('change',()=>{c.dirty=true;});
     goalsForm.addEventListener('input',()=>{c.goalsDirty=true;});
     $('pd-date').addEventListener('change',e=>switchDay(e.target.value));
-    $('pd-refresh').addEventListener('click',()=>{if((c.dirty||c.goalsDirty)&&!confirm('Actualiser sans enregistrer les modifications ?'))return;load();});
+    $('pd-refresh').addEventListener('click',()=>{if((c.dirty||c.goalsDirty||c.nutrition?.isDirty())&&!confirm('Actualiser sans enregistrer les modifications ?'))return;load();});
     $('pd-7').addEventListener('click',()=>{c.period=7;renderReview();});
     $('pd-30').addEventListener('click',()=>{c.period=30;renderReview();});
     $('pd-history').addEventListener('click',e=>{const btn=e.target.closest('[data-pd-day]');if(btn){switchDay(btn.dataset.pdDay);if(c.selected===btn.dataset.pdDay)$('pd-date').scrollIntoView({block:'center',behavior:'smooth'});}});
     fields.addEventListener('submit',async e=>{
-      e.preventDefault();if(!valid()||!c.loaded||c.busy)return;
+      e.preventDefault();if(!valid()||!c.loaded||c.busy||c.nutritionBusy)return;
       let row;try{row=P.parseDay(c.selected,Object.fromEntries(new FormData(fields)));}catch(err){message('pd-save-status',err.message,true);return;}
       if(!P.hasEntry(row)){message('pd-save-status','Aucune valeur saisie. Utilisez « Effacer cette journée » pour supprimer une entrée.',true);return;}
       c.busy=true;lock();message('pd-save-status','Enregistrement…');
@@ -165,7 +174,7 @@
       finally{if(valid()){c.busy=false;lock();}}
     });
     goalsForm.addEventListener('submit',async e=>{
-      e.preventDefault();if(!valid()||!c.loaded||c.busy)return;
+      e.preventDefault();if(!valid()||!c.loaded||c.busy||c.nutritionBusy)return;
       let goals;try{goals=P.parseGoals(Object.fromEntries(new FormData(goalsForm)));}catch(err){message('pd-goals-status',err.message,true);return;}
       c.busy=true;lock();message('pd-goals-status','Enregistrement…');
       try{await store.saveGoals(goals);if(!valid())return;c.goals=goals;fillGoals();message('pd-goals-status','Habitudes enregistrées.');}
@@ -173,16 +182,16 @@
       finally{if(valid()){c.busy=false;lock();}}
     });
     $('pd-delete-day').addEventListener('click',async()=>{
-      if(!valid()||!c.loaded||c.busy||!confirm('Effacer les saisies manuelles de cette journée ? Les pas synchronisés seront conservés.'))return;
+      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer les saisies manuelles, repas et photos de cette journée ? Les pas synchronisés seront conservés.'))return;
       const day=c.selected;c.busy=true;lock();
-      try{await store.deleteDay(day);if(!valid())return;delete c.journal[day];fill();message('pd-save-status','Journée effacée.');}
+      try{await store.deleteDay(day);if(!valid())return;delete c.journal[day];fill();mountNutrition();message('pd-save-status','Journée effacée.');}
       catch(_){message('pd-save-status','Suppression impossible. Réessayez.',true);}
       finally{if(valid()){c.busy=false;lock();}}
     });
     $('pd-erase').addEventListener('click',async()=>{
-      if(!valid()||!c.loaded||c.busy||!confirm('Effacer définitivement toutes vos saisies Performance durable et vos trois habitudes ? Les autres données du Général et les pas synchronisés seront conservés.'))return;
+      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer définitivement toutes vos saisies Performance durable, repas, photos et vos trois habitudes ? Les autres données du Général et les pas synchronisés seront conservés.'))return;
       c.busy=true;lock();
-      try{await store.eraseJournal();if(!valid())return;c.journal={};c.goals=P.parseGoals({});fill();fillGoals();message('pd-load-status','Journal et habitudes effacés.');}
+      try{await store.eraseJournal();if(!valid())return;c.journal={};c.goals=P.parseGoals({});fill();fillGoals();mountNutrition();message('pd-load-status','Journal, repas, photos et habitudes effacés.');}
       catch(_){message('pd-load-status','Suppression incomplète ou impossible. Actualisez pour vérifier.',true);}
       finally{if(valid()){c.busy=false;lock();}}
     });

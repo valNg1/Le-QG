@@ -1,0 +1,149 @@
+/* Nutrition — données Firestore privées. Photos compressées côté navigateur,
+   lues à la demande ; aucune reconnaissance automatique ni transmission à une IA. */
+(function(root,factory){
+ if(typeof module==='object'&&module.exports)module.exports=factory(require('./nutrition-logic'));
+ else root.NutritionUI=factory(root.NutritionLogic);
+})(typeof self!=='undefined'?self:this,function(N){
+ 'use strict';
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const fmt=x=>Number(x).toLocaleString('fr-FR',{maximumFractionDigits:1});
+ const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
+ function createStore(db,documentId,uid,getUid){
+  const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
+  const data=()=>{check();return db.collection('users').doc(uid).collection('data');};
+  const read=async q=>{const snap=await q.get({source:'server'});check();return snap;};
+  const query=(kind,date)=>{const start=N.prefix(kind)+(date?date+'-':'');return data().orderBy(documentId).startAt(start).endAt(start+'\uf8ff');};
+  async function refs(date){
+   if(date)N.mealId(date,'00000000-0000-0000-0000-000000000000');
+   const result=[];
+   for(const kind of ['meal','photo']){
+    const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
+   }return result;
+  }
+  return {
+   refs,
+   async list(date){
+    N.mealId(date,'00000000-0000-0000-0000-000000000000');
+    const snap=await read(query('meal',date)),rows=[];
+    snap.forEach(doc=>{const x=N.parseId(doc.id,'meal');if(!x||x.date!==date)return;const row=N.readMeal(date,x.id,doc.data());if(!row)throw Error('Repas illisible.');rows.push(row);});
+    return rows;
+   },
+   // photo: undefined conserve, null supprime, chaîne JPEG remplace.
+   async save(row,photo){
+    check();const clean=N.parseMeal(row.date,row.id,row);
+    const meal=data().doc(N.mealId(clean.date,clean.id)),pic=data().doc(N.photoId(clean.date,clean.id));
+    if(photo!==undefined&&photo!==null)N.parsePhoto(photo);
+    if(photo===undefined){const old=await read(meal);clean.hasPhoto=old.exists&&old.data().hasPhoto===true;}
+    else clean.hasPhoto=photo!==null;
+    check();const batch=db.batch();batch.set(meal,clean);
+    if(photo===null)batch.delete(pic);else if(photo!==undefined)batch.set(pic,{date:clean.date,id:clean.id,jpeg:photo});
+    await batch.commit();check();return clean;
+   },
+   async photo(date,id){const snap=await read(data().doc(N.photoId(date,id)));if(!snap.exists)return null;const p=snap.data();if(p.date!==date||p.id!==id)throw Error('Photo illisible.');return N.parsePhoto(p.jpeg);},
+   async remove(date,id){check();const batch=db.batch();batch.delete(data().doc(N.mealId(date,id)));batch.delete(data().doc(N.photoId(date,id)));await batch.commit();check();}
+  };
+ }
+ async function compress(file){
+  if(!file||!file.type.startsWith('image/')||file.size>16000000)throw Error('Sélectionnez une image de moins de 16 Mo.');
+  const url=URL.createObjectURL(file);
+  try{
+   const img=new Image();img.src=url;await img.decode();
+   if(!img.naturalWidth||!img.naturalHeight)throw Error('Image non lisible.');
+   const canvas=document.createElement('canvas'),scale=Math.min(1,768/Math.max(img.naturalWidth,img.naturalHeight));
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   for(const q of [.78,.62,.44,.28]){const data=canvas.toDataURL('image/jpeg',q);try{return N.parsePhoto(data);}catch(_){}}
+   throw Error('Image trop volumineuse après compression.');
+  }finally{URL.revokeObjectURL(url);}
+ }
+ function mount(el,{date,store,valid:parentValid,onBusy}){
+  let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0;
+  const valid=()=>!closed&&parentValid();
+  const $=id=>el.querySelector('#pn-'+id);
+  el.innerHTML=`
+   <section class="pn-panel" aria-label="Repas et apports du jour">
+    <h4>Mes apports du jour</h4>
+    <div id="pn-totals" class="pn-metrics" aria-live="polite"></div>
+    <p class="pd-help">Totaux des repas et boissons déclarés, pas de l’alimentation complète si des valeurs manquent.</p>
+    <details class="pn-references"><summary>Repères de l’atelier de Sébastien Calloud</summary>
+     <p class="pd-help">Préparateur physique ACBB · atelier longévité, contextualisé pour des sportifs. Synthèse ADM à faire relire par l’intervenant.</p>
+     <dl><div><dt>Protéines</dt><dd>1,5–2 g/kg/j selon l’entraînement</dd></div><div><dt>Glucides</dt><dd>Environ 4 g/kg/j selon l’activité</dd></div><div><dt>Lipides</dt><dd>0,8–1 g/kg/j</dd></div><div><dt>Fibres</dt><dd>Environ 30 g/j (adulte)</dd></div></dl>
+     <p>Répartir les protéines entre les repas, varier les sources (dont végétales et poissons gras), boire régulièrement et prendre le temps de manger.</p>
+     <p class="pd-help">Ces chiffres retracent l’atelier sportif ; ils ne constituent pas une cible individuelle ou universelle. Les besoins varient selon l’activité et la santé. À titre de comparaison, l’<a href="https://www.anses.fr/fr/content/les-proteines" target="_blank" rel="noopener noreferrer">Anses</a> indique une référence de 0,83 g/kg/j chez l’adulte en bonne santé, avec des repères spécifiques pour les personnes très actives. Aucun objectif chiffré n’est appliqué automatiquement ici.</p>
+    </details>
+    <div class="pn-header"><h4>Journal des repas</h4><button type="button" class="pd-secondary" id="pn-add">+ Repas / boisson</button></div>
+    <div id="pn-list"></div>
+    <div id="pn-editor" class="pn-editor" hidden>
+      <h4 id="pn-editor-title">Déclarer un repas</h4>
+      <label>Moment<select form="pd-meal-form" id="pn-type">${N.TYPES.map(t=>'<option>'+esc(t)+'</option>').join('')}</select></label>
+      <label>Repas ou boisson<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. omelette, salade, pain"></label>
+      <div class="pn-camera"><label for="pn-camera-file">📷 Prendre une photo</label><input id="pn-camera-file" form="pd-meal-form" type="file" accept="image/*" capture="environment"><label for="pn-gallery-file">Choisir une image</label><input id="pn-gallery-file" form="pd-meal-form" type="file" accept="image/*"></div>
+      <div id="pn-preview" hidden></div><p id="pn-photo-state" class="pd-help"></p>
+      <button type="button" class="pd-secondary" id="pn-remove-photo" hidden>Retirer la photo</button>
+      <p class="pd-help">Photo facultative, conservée dans ton espace privé. Les chiffres ci-dessous correspondent à la portion consommée ; laisse vide si tu ne sais pas.</p>
+      <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
+      <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation personnelle</option></select></label>
+      <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2"></textarea></label>
+      <button type="button" id="pn-save" class="pd-primary">Enregistrer le repas</button><button type="button" id="pn-cancel" class="pd-secondary">Annuler</button>
+    </div>
+    <p id="pn-message" class="pd-message" role="status">Chargement des repas…</p>
+   </section>`;
+  function message(t,err=false){if(!valid())return;$('message').textContent=t;$('message').classList.toggle('pd-error',err);}
+  function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);onBusy(b);}
+  function render(){
+   if(!valid())return;
+   const totals=N.totals(rows);
+   $('totals').innerHTML=Object.entries(N.FIELDS).map(([k,[label,unit]])=>{const t=totals[k];return `<div class="pn-metric"><small>${label}</small><strong>${t.total===null?'—':fmt(t.total)+' '+unit}</strong><span>${t.count}/${rows.length} renseignés${t.estimated?' · '+t.estimated+' est.':''}</span></div>`;}).join('');
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button></div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+  }
+  function showPhoto(data){const box=$('preview');box.replaceChildren();box.hidden=!data;if(data){const image=document.createElement('img');image.alt='Photo du repas sélectionnée';image.src=data;box.append(image);}}
+  function open(row){
+   if(!valid()||busy||!loaded)return;
+   if(dirty&&!confirm('Abandonner la saisie de repas en cours ?'))return;
+   editing=row||null;draftId=row?.id||crypto.randomUUID();photo=undefined;photoToken++;dirty=false;
+   $('editor').hidden=false;$('editor-title').textContent=row?'Modifier le repas':'Déclarer un repas';
+   $('type').value=row?.type||'Déjeuner';$('name').value=row?.name||'';$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
+   for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
+   $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
+   $('name').focus();
+  }
+  function reset(){editing=null;draftId=null;photo=undefined;photoToken++;dirty=false;$('editor').hidden=true;showPhoto(null);}
+  const events=el.querySelector('.pn-panel');
+  events.addEventListener('input',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
+  events.addEventListener('change',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
+  events.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();}});
+  $('add').addEventListener('click',()=>open(null));
+  $('cancel').addEventListener('click',()=>{if(!dirty||confirm('Abandonner cette saisie ?'))reset();});
+  for(const key of ['camera-file','gallery-file'])$(key).addEventListener('change',async e=>{
+   const file=e.target.files[0];if(!file||busy||!valid())return;const token=++photoToken;lock(true);message('Compression locale de la photo…');
+   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);$('photo-state').textContent='Photo prête à être enregistrée.';$('remove-photo').hidden=false;message('');}}
+   catch(_){message('Image illisible ou trop volumineuse. Essaie une photo JPEG.',true);}
+   finally{if(valid())lock(false);}
+  });
+  $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
+  $('save').addEventListener('click',async()=>{
+   if(!valid()||busy||!loaded)return;
+   let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
+   lock(true);message('Enregistrement…');
+   try{const saved=await store.save(row,photo);if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message('Repas enregistré · compteurs actualisés.');}
+   catch(_){message('Enregistrement impossible. La saisie reste disponible.',true);}
+   finally{if(valid())lock(false);}
+  });
+  $('list').addEventListener('click',async e=>{
+   const btn=e.target.closest('button[data-action]');if(!btn||!valid()||busy)return;const row=rows.find(r=>r.id===btn.dataset.id);if(!row)return;
+   if(btn.dataset.action==='edit'){open(row);return;}
+   if(btn.dataset.action==='delete'){
+    if(!confirm('Supprimer ce repas et sa photo ?'))return;lock(true);
+    try{await store.remove(date,row.id);if(!valid())return;if(editing?.id===row.id)reset();rows=rows.filter(r=>r.id!==row.id);render();message('Repas supprimé.');}
+    catch(_){message('Suppression impossible.',true);}finally{if(valid())lock(false);}return;
+   }
+   const box=el.querySelector('[data-img="'+row.id+'"]');if(!box.hidden){box.hidden=true;box.replaceChildren();btn.textContent='Voir la photo';return;}
+   lock(true);
+   try{const data=await store.photo(date,row.id);if(!valid())return;if(!data)throw Error();const image=document.createElement('img');image.alt='Photo du repas';image.src=data;box.replaceChildren(image);box.hidden=false;btn.textContent='Masquer la photo';}
+   catch(_){message('Photo indisponible.',true);}finally{if(valid())lock(false);}
+  });
+  lock(true);(async()=>{try{rows=await store.list(date);if(!valid())return;loaded=true;render();message('');}catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid())lock(false);}})();
+  return {isDirty:()=>dirty,isBusy:()=>busy,close(){closed=true;photo=undefined;rows=[];el.replaceChildren();}};
+ }
+ return {createStore,mount,compress};
+});

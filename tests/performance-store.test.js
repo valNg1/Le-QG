@@ -20,7 +20,7 @@ function fixture(){
     const q={startAt(v){start=v;return q;},endAt(v){end=v;return q;},where(k,op,v){pred.push(row=>op==='>='?row[k]>=v:row[k]<=v);return q;},
       async get(opts){assert.equal(opts.source,'server');reads.push(path);const docs=[...journal].filter(([p,v])=>p.startsWith(path+'/')&&p.split('/').length===path.split('/').length+1&&p.split('/').pop()>=start&&p.split('/').pop()<=end&&pred.every(f=>f(v))).map(([p,v])=>snap(p,v));return {forEach:fn=>docs.forEach(fn)}}};return q;
   }
-  const db={collection:n=>col(n),batch(){const list=[];return {delete:r=>list.push(r),commit:async()=>{for(const r of list)await r.delete();}}}};
+  const db={collection:n=>col(n),batch(){const list=[];return {delete:r=>list.push(()=>r.delete()),set:(r,v)=>list.push(()=>r.set(v)),commit:async()=>{if(reject)throw Error('refus');for(const fn of list)await fn();}}}};
   return {store:createStore(db,'docId','alice',()=>uid),journal,reads,writes,changeUid:x=>uid=x,reject:()=>reject=true};
 }
 test('l’accès serveur sélectionne le seul compte actif et la plage de dates du journal',async()=>{
@@ -55,4 +55,50 @@ test('un refus serveur ne devient pas une confirmation de sauvegarde',async()=>{
   const f=fixture();f.reject();
   await assert.rejects(f.store.saveDay({date:D,sleepHours:8}),/refus/);
   assert.equal(f.journal.has('users/alice/data/performance-day-'+D),false);
+});
+
+const N=require('../nutrition-logic');
+const ID='123e4567-e89b-42d3-a456-426614174000',ID2='123e4567-e89b-42d3-a456-426614174001',PIC='data:image/jpeg;base64,/9j/2Q==';
+test('un repas avec photo se persiste et se relit sans télécharger le document image',async()=>{
+ const f=fixture(),n=f.store.nutrition,meal=N.parseMeal(D,ID,{name:'Déjeuner',protein:25,fiber:7});
+ await n.save(meal,PIC);
+ const meals=await n.list(D);assert.equal(meals.length,1);assert.equal(meals[0].hasPhoto,true);assert.equal(meals[0].protein,25);
+ const mp='users/alice/data/'+N.mealId(D,ID),pp='users/alice/data/'+N.photoId(D,ID);
+ assert.equal(f.journal.get(mp).jpeg,undefined);assert.equal(f.journal.get(pp).jpeg,PIC);
+ assert.ok(!f.reads.includes(pp));
+ assert.equal(await n.photo(D,ID),PIC);
+ await n.save({...meals[0],protein:30},undefined);
+ assert.equal((await n.list(D))[0].hasPhoto,true);
+ await n.save({...meals[0],protein:31},null);
+ assert.equal((await n.list(D))[0].hasPhoto,false);assert.equal(f.journal.has(pp),false);
+});
+test('les suppressions repas et jour préservent les autres jours et comptes',async()=>{
+ const f=fixture(),n=f.store.nutrition,prev='2026-12-19';
+ await n.save(N.parseMeal(D,ID,{name:'Déjeuner'}),PIC);
+ await n.save(N.parseMeal(prev,ID2,{name:'Dîner'}),PIC);
+ f.journal.set('users/bob/data/'+N.mealId(D,ID),{id:ID,date:D});
+ await f.store.deleteDay(D);assert.equal((await n.list(D)).length,0);assert.equal(await n.photo(D,ID),null);
+ assert.equal((await n.list(prev)).length,1);assert.equal(await n.photo(prev,ID2),PIC);
+ await f.store.eraseJournal();assert.equal((await n.list(prev)).length,0);assert.equal(await n.photo(prev,ID2),null);
+ assert.ok(f.journal.has('users/bob/data/'+N.mealId(D,ID)));assert.ok(f.journal.has('users/alice/data/tachesPerso'));
+});
+test('une nouvelle session ne peut ni consulter ni remplacer les repas du compte précédent',async()=>{
+ const f=fixture(),n=f.store.nutrition;
+ f.changeUid('bob');
+ await assert.rejects(n.list(D),/Session terminée/);
+ await assert.rejects(n.save(N.parseMeal(D,ID,{name:'Déjeuner'}),PIC),/Session terminée/);
+ await assert.rejects(n.photo(D,ID),/Session terminée/);
+ assert.equal(f.writes.length,0);
+});
+test('un refus de sauvegarde ne laisse ni repas ni photo',async()=>{
+ const f=fixture(),n=f.store.nutrition;f.reject();
+ await assert.rejects(n.save(N.parseMeal(D,ID,{name:'Déjeuner'}),PIC),/refus/);
+ assert.equal(f.journal.has('users/alice/data/'+N.mealId(D,ID)),false);
+ assert.equal(f.journal.has('users/alice/data/'+N.photoId(D,ID)),false);
+});
+test('suppression individuelle retire les deux documents sans toucher au journal',async()=>{
+ const f=fixture(),n=f.store.nutrition;await f.store.saveDay({date:D,sleepHours:7});
+ await n.save(N.parseMeal(D,ID,{name:'Déjeuner'}),PIC);await n.remove(D,ID);
+ assert.equal((await n.list(D)).length,0);assert.equal(await n.photo(D,ID),null);
+ assert.equal((await f.store.loadJournal(D,D))[D].sleepHours,7);
 });
