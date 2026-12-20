@@ -22,6 +22,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="auth-logic.js"></script>
 <script src="health-logic.js"></script>
+<script src="performance-logic.js"></script>
+<script src="performance-ui.js"></script>
+<link rel="stylesheet" href="performance.css">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -774,6 +777,15 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div id="sante-home">
     <p class="sec" style="margin-top:8px;">🏃 Santé</p>
     <div class="module-grid" id="sante-grid"></div>
+  </div>
+
+  <!-- PERFORMANCE DURABLE — journal individuel -->
+  <div id="module-performance" style="display:none;">
+    <div class="eq-top">
+      <button onclick="backToSante()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;" aria-label="Retour">←</button>
+      <h2>Performance durable</h2>
+    </div>
+    <div id="performance-root"></div>
   </div>
 
   <!-- SANTÉ & ÉQUILIBRE (pas via Health Connect — données strictement personnelles) -->
@@ -1580,7 +1592,7 @@ function showView(id) {
   if (id==="mur") renderMurList();
   if (id==="modules") renderModulesHome();
   if (id==="postit") { backToPostit(); renderPostitHome(); }
-  if (id!=="sante") stopEquilibre();
+  if (id!=="sante") { stopEquilibre(); window.PerformanceUI?.close(); }
   if (id==="sante") { backToSante(); renderSanteHome(); }
   if (id==="media") { backToMedia(); renderMediaHome(); renderFilsPicker("media-fils-picker", "Coche les sources à afficher :"); }
 }
@@ -3061,6 +3073,7 @@ function renderPostitList() {
 // SANTÉ (grille de modules — Jeûne + futurs)
 // ════════════════════════════════════════════
 const SANTE_MODULES = [
+  { id:"performance", name:"Performance durable", desc:"Sommeil · Nutrition · Activité physique", emoji:"📊", color:"#81DBA4" },
   { id:"jeune", name:"Jeûne intermittent", desc:"Timer + prochain repas", emoji:"⏱", color:"#F7C104" },
   { id:"equilibre", name:"Santé & Équilibre", desc:"Physique, mental, récupération, diététique", emoji:"🌿", color:"#34C77B" },
 ];
@@ -3082,15 +3095,27 @@ function renderSanteHome() {
 }
 
 function openSanteModule(id) {
+  window.PerformanceUI?.close();
+  stopEquilibre();
   document.getElementById("sante-home").style.display = "none";
   document.querySelectorAll("#view-sante [id^='module-']").forEach(el => el.style.display = "none");
   const el = document.getElementById("module-"+id);
   if (el) el.style.display = "block";
   if (id==="jeune") initJeune();
   if (id==="equilibre") initEquilibre();
+  if (id==="performance") {
+    const target=document.getElementById("performance-root");
+    const uid=eqUid();
+    if(!window.PerformanceUI||!db||!uid){target.textContent="Connexion requise ou module indisponible.";return;}
+    try {
+      const store=PerformanceUI.createStore(db,firebase.firestore.FieldPath.documentId(),uid,eqUid);
+      PerformanceUI.mount(target,{uid,getUid:eqUid,store});
+    } catch(e) { target.textContent="Impossible d’ouvrir le journal. Réessayez après connexion."; }
+  }
 }
 
 function backToSante() {
+  window.PerformanceUI?.close();
   document.querySelectorAll("#view-sante [id^='module-']").forEach(el => el.style.display = "none");
   const home = document.getElementById("sante-home");
   if (home) home.style.display = "block";
@@ -5661,7 +5686,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.3.79";
+const APP_VERSION = "3.3.80";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5965,6 +5990,8 @@ function wireJoinHouseholdForm() {
 // rejoué manuellement après avoir envoyé une demande ou traité une
 // approbation.
 async function handleAuthStateChange(user) {
+  window.PerformanceUI?.close();
+  stopEquilibre();
   if (!user) {
     state.groupCode = null; state.isAdmin = false; state.isSuperAdmin = false; state.memberships = [];
     setLoginMode("login");

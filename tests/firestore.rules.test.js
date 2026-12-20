@@ -415,3 +415,24 @@ test("santé : un tiers ne peut pas supprimer les données d'Alice", async () =>
   const admin = testEnv.authenticatedContext("admin1").firestore();
   await assertFails(admin.collection("users").doc("alice").collection("healthSteps").doc("2026-10-28").delete());
 });
+
+// Performance durable : stockage individuel existant /users/{uid}/data.
+test("performance : seul le titulaire dispose du journal et des habitudes, même face aux admins", async () => {
+  await seedAdminAndMember("PPP111");
+  const owner = testEnv.authenticatedContext("alice").firestore();
+  const day = owner.collection("users").doc("alice").collection("data").doc("performance-day-2026-12-20");
+  const settings = owner.collection("users").doc("alice").collection("data").doc("performance-settings");
+  await assertSucceeds(day.set({date:"2026-12-20",sleepHours:7.5,nutritionHabit:"done"}));
+  await assertSucceeds(settings.set({sleep:"Mon habitude"}));
+  await assertSucceeds(day.get());
+  await assertSucceeds(settings.get());
+  for (const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext("bob"),testEnv.authenticatedContext("admin1"),testEnv.authenticatedContext("root")]) {
+    const data=ctx.firestore().collection("users").doc("alice").collection("data");
+    await assertFails(data.doc(day.id).get());
+    await assertFails(data.doc(settings.id).get());
+    await assertFails(data.doc(day.id).set({date:"2026-12-20",sleepHours:10}));
+    await assertFails(data.doc(day.id).delete());
+  }
+  await assertSucceeds(day.delete());
+  await assertSucceeds(settings.delete());
+});
