@@ -27,6 +27,9 @@
 <script src="nutrition-ui.js?v=3.3.83"></script>
 <script src="performance-ui.js?v=3.3.83"></script>
 <link rel="stylesheet" href="performance.css?v=3.3.83">
+<script src="piliers-logic.js"></script>
+<script src="piliers-ui.js"></script>
+<link rel="stylesheet" href="piliers.css">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -602,6 +605,18 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 <!-- ═══ VIEW ACCUEIL ═══ -->
 <div id="view-accueil" class="view active">
 
+  <div id="lg-kpis" aria-label="Aujourd’hui">
+    <div><small>Date</small><strong id="lg-date"></strong></div>
+    <div><small>Météo</small><strong id="lg-weather">—</strong></div>
+    <button type="button" onclick="showView('postit');if(document.getElementById('view-postit').classList.contains('active'))openPostitModule('taches_perso')"><small>Tâches P1 ouvertes</small><strong id="lg-p1">0</strong></button>
+  </div>
+  <div id="lg-cockpit"></div>
+  <details id="lg-legacy"><summary>Autres outils du Général</summary>
+  <div class="lg-other">
+    <button onclick="showView('modules')">Play</button><button onclick="showView('postit')">Post-it</button>
+    <button onclick="showView('sante')">Santé</button><button onclick="showView('media')">Média</button>
+    <button onclick="showView('mur')">Mur</button><button onclick="showView('perso')">Mon QG</button>
+  </div>
   <!-- BLOC 1 : MÉTÉO -->
   <div style="display:flex;align-items:center;justify-content:space-between;">
     <p class="sec" style="margin-bottom:0;">Météo</p>
@@ -662,8 +677,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div id="events-list"></div>
 
   <!-- BLOC 4 : NUTRITION ET WIDGETS PERSO -->
-  <div id="home-nutrition-root"></div>
   <div id="widgets-zone"></div>
+  </details>
 
 </div>
 
@@ -1579,8 +1594,7 @@ document.querySelectorAll(".nav-btn[data-view]").forEach(btn => {
 
 function showView(id) {
   if (id !== "accueil" && homeNutrition) {
-    if (homeNutrition.isBusy()) return;
-    if (homeNutrition.isDirty() && !confirm("Quitter l’accueil sans enregistrer la saisie nutrition ?")) return;
+    if (!homeNutrition.canLeave()) return;
     closeHomeNutrition();
   }
   if (id === "accueil") { setTimeout(clearDinerNotif, 1500); }
@@ -1595,6 +1609,7 @@ function showView(id) {
   if (id!=="sante") { stopEquilibre(); window.PerformanceUI?.close(); }
   if (id==="sante") { backToSante(); renderSanteHome(); }
   if (id==="accueil") mountHomeNutrition();
+  document.body.classList.toggle("lg-at-home",id==="accueil");
   if (id==="media") { backToMedia(); renderMediaHome(); renderFilsPicker("media-fils-picker", "Coche les sources à afficher :"); }
 }
 
@@ -2242,15 +2257,36 @@ function closeHomeNutrition() {
   homeNutrition?.close();
   homeNutrition = null;
 }
+function updatePiliersKpis() {
+  const date=document.getElementById("lg-date"),p1=document.getElementById("lg-p1"),weather=document.getElementById("lg-weather");
+  if(date)date.textContent=new Date().toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+  if(p1&&window.PiliersLogic)p1.textContent=PiliersLogic.openP1(state.tachesPerso||[]);
+  const meteo=document.querySelector(".meteo-row .meteo-card");
+  if(weather&&meteo){
+    const value=meteo.querySelector(".meteo-temp")?.textContent.trim();
+    const town=meteo.querySelector(".meteo-city")?.textContent.trim();
+    weather.textContent=value?[value,town].filter(Boolean).join(" · "):"—";
+  }
+}
 function mountHomeNutrition() {
-  if (homeNutrition || !db || !window.NutritionUI) return;
-  const root = document.getElementById("home-nutrition-root");
+  if (homeNutrition || !db || !window.PiliersUI) return;
+  const root = document.getElementById("lg-cockpit");
   const uid = eqUid();
   if (!root || !uid || !state.groupCode) return;
-  const date = HealthLogic.lastDays(new Date(), 1)[0];
-  const store = NutritionUI.createStore(db, firebase.firestore.FieldPath.documentId(), uid, eqUid);
-  homeNutrition = NutritionUI.mount(root, {date, store, valid:()=>eqUid()===uid, onBusy:()=>{}, compact:true});
+  homeNutrition=PiliersUI.mount(root,{db,uid,getUid:eqUid,documentId:firebase.firestore.FieldPath.documentId()});
+  document.body.classList.add("lg-at-home");
+  updatePiliersKpis();
 }
+function checkPiliersDate() {
+  if(homeNutrition&&homeNutrition.date!==HealthLogic.dateKey(new Date())&&!homeNutrition.busy()&&!homeNutrition.hasDraft()){
+    closeHomeNutrition();mountHomeNutrition();
+  }
+  updatePiliersKpis();
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkPiliersDate();});
+setInterval(checkPiliersDate,60000);
+const lgMeteo=document.querySelector(".meteo-row");
+if(lgMeteo)new MutationObserver(updatePiliersKpis).observe(lgMeteo,{subtree:true,childList:true,characterData:true});
 
 function renderWidgetsZone() {
   const zone = document.getElementById("widgets-zone");
@@ -4737,6 +4773,7 @@ async function loadTachesFromFirestore() {
 // BANDEAU ACCUEIL — tâches ⭐ + anniversaires prochains
 // ════════════════════════════════════════════
 function renderBandeau() {
+  updatePiliersKpis();
   const el = document.getElementById("bandeau-accueil");
   if (!el) return;
   let html = "";

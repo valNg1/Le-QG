@@ -7,10 +7,10 @@ const {chromium,devices}=require('playwright');
 
 test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
- assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="home-nutrition-root"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
+ assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
  assert.doesNotMatch(html,/Transports IDF|transport-card/);
  assert.match(html,/Qualité de l'air/);
- assert.match(html,/NutritionUI\.mount\(root,[\s\S]*?compact:true/);
+ assert.match(html,/PiliersUI\.mount\(root,/);
 });
 
 test('from a phone-width nutrition card, choose meal, open rear camera, save and update the chart',async t=>{
@@ -31,12 +31,12 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const origin='http://127.0.0.1:'+server.address().port;
  await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
  await page.addInitScript(()=>{
-  localStorage.setItem('legeneral_state_v2',JSON.stringify({name:'Test',onboarded:true,widgets:{env:true},annivs:[],events:[],mur:[],diner:{},teamIds:[],podcastIds:[]}));
+  localStorage.setItem('legeneral_state_v2',JSON.stringify({name:'Test',onboarded:true,tachesPerso:[{id:'p1',title:'Priorité',star:true,done:false}],widgets:{env:true},annivs:[],events:[],mur:[],diner:{},teamIds:[],podcastIds:[]}));
   const auth={currentUser:{uid:'fake-user'},onAuthStateChanged(fn){this.callback=fn;fn(this.currentUser);}};
   const day=()=>window.HealthLogic.lastDays(new Date(),1)[0];
   const id='00000000-0000-0000-0000-000000000001';
   const base='users/fake-user/data/';
-  const meals=new Map();
+  const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
   const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
   const list=docs=>({docs,empty:!docs.length,forEach:cb=>docs.forEach(cb)});
@@ -44,29 +44,50 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(){}, async update(){},onSnapshot(fn){fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){fn(list([]));return ()=>{};},
     async get(){
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
      if(path===base+'performance-nutrition-reference')return snap('',{mode:'workshop'});
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
-      const rows=[[NutritionLogic.mealId(day(),id),sample],...meals.entries()].filter(([key])=>key>=start&&key<=end);
+      const rows=[[NutritionLogic.mealId(day(),id),sample],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
       return list(rows.map(([key,value])=>snap(key,value)));
      }
-     return {...list([]),...snap('',undefined)};
+     return {...list([]),...snap('',journal.get(path))};
     }
    };return r;
   }
   const database={collection:ref,batch(){
    const ops=[];return {set(r,value){ops.push([r.path,value]);},async commit(){
-    for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);saved.push({path,value});}
+    for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});else saved.push({path,value});}
    }};
   }};
   const firestore=Object.assign(()=>database,{FieldPath:{documentId:()=> '__name__'},FieldValue:{serverTimestamp:()=>null,arrayUnion:()=>null}});
   window.firebase={initializeApp(){},auth:()=>auth,firestore};
  });
  await page.goto(origin);
+ await page.getByRole('heading',{name:'Mes quatre piliers'}).waitFor();
+ assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ await page.getByRole('button',{name:'Semaine',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Semaine',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.locator('input[name=target]').fill('450');
+ await page.locator('input[name=night]').fill('405');
+ await page.locator('input[name=nap]').fill('20');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('24 / 25 · Déclaré').waitFor();
+ await page.getByRole('button',{name:'Mental',exact:true}).click();
+ await page.locator('select[name=social]').selectOption('yes');
+ await page.locator('select[name=emotion]').selectOption('no');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('8 / 25 · Saisie partielle').waitFor();
+ await page.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await page.locator('select[name=routine]').selectOption('yes');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('25 / 25 · Déclaré').waitFor();
+
+ await page.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.getByText('Repère de comparaison · 100 %').waitFor();
  assert.equal(await page.locator('.pn-chart-bar').count(),4);
  assert.equal(await page.locator('.pn-chart-bar').evaluateAll(bars=>new Set(bars.map(x=>x.style.background)).size),4);
@@ -92,10 +113,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(meal.value.name,'Déjeuner');
  assert.match(photo.value.jpeg,/^data:image\/jpeg;base64,/);
  assert.equal(await page.locator('#home-nutrition-root').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
- await page.locator('.nav-btn[data-view="sante"]').click();
+ await page.getByText('Autres outils du Général').click();
+ await page.getByRole('button',{name:'Santé',exact:true}).click();
  await page.locator('[data-sante-mod="performance"]').click();
  await page.locator('#performance-root #pn-list').getByText('Déjeuner',{exact:true}).waitFor();
  await page.locator('.nav-btn[data-view="accueil"]').click();
+ await page.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.getByText('24 / 25 · Déclaré').waitFor();
+ await page.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#home-nutrition-root').getByText('27 g',{exact:true}).waitFor();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);

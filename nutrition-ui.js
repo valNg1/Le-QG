@@ -75,7 +75,7 @@
    ${model.target===null?'':`<div class="pn-chart-legend"><i></i><span>Repère de comparaison · 100 %</span></div>`}
    <p class="pd-help">${note} — = non renseigné.</p>`;
  }
- function mount(el,{date,store,valid:parentValid,onBusy,compact=false}){
+ function mount(el,{date,store,valid:parentValid,onBusy,compact=false,onChange=()=>{}}){
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
@@ -148,7 +148,7 @@
    try{clean=N.parseReference({mode:$('reference-mode').value,...Object.fromEntries(N.CHART_KEYS.map(k=>[k,$('ref-'+k).value]))});}
    catch(err){msg.textContent=err.message;msg.classList.add('pd-error');return;}
    lock(true);msg.textContent='Enregistrement…';msg.classList.remove('pd-error');
-   try{const saved=await store.saveReference(clean);if(!valid())return;reference=saved;showReference();renderChart();msg.textContent='Repère enregistré.';}
+   try{const saved=await store.saveReference(clean);if(!valid())return;reference=saved;showReference();renderChart();msg.textContent='Repère enregistré.';void onChange();}
    catch(_){if(valid()){msg.textContent='Enregistrement impossible. Réessaie.';msg.classList.add('pd-error');}}
    finally{if(valid())lock(false);}
   });
@@ -198,7 +198,7 @@
    if(!valid()||busy||!loaded)return;
    let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
    lock(true);message('Enregistrement…');
-   try{const saved=await store.save(row,photo);if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message('Repas enregistré · compteurs actualisés.');}
+   try{const saved=await store.save(row,photo);if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message('Repas enregistré · compteurs actualisés.');void onChange();}
    catch(_){message('Enregistrement impossible. La saisie reste disponible.',true);}
    finally{if(valid())lock(false);}
   });
@@ -207,7 +207,7 @@
    if(btn.dataset.action==='edit'){open(row);return;}
    if(btn.dataset.action==='delete'){
     if(!confirm('Supprimer ce repas et sa photo ?'))return;lock(true);
-    try{await store.remove(date,row.id);if(!valid())return;if(editing?.id===row.id)reset();rows=rows.filter(r=>r.id!==row.id);render();message('Repas supprimé.');}
+    try{await store.remove(date,row.id);if(!valid())return;if(editing?.id===row.id)reset();rows=rows.filter(r=>r.id!==row.id);render();message('Repas supprimé.');void onChange();}
     catch(_){message('Suppression impossible.',true);}finally{if(valid())lock(false);}return;
    }
    const box=el.querySelector('[data-img="'+row.id+'"]');if(!box.hidden){box.hidden=true;box.replaceChildren();btn.textContent='Voir la photo';return;}

@@ -1,0 +1,147 @@
+/* Le Général : cockpit des habitudes privées. */
+(function(root,P,N,U,H){
+ 'use strict';
+ const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
+ const labels={sleep:'Nuit et sieste',nutrition:'Apports du jour',mobility:'Routine et séances',mental:'Social · émotionnel · cognitif'};
+ const states={missing:'Non renseigné',partial:'Saisie partielle',recorded:'Déclaré',unconfigured:'Repère à définir'};
+ const prefix='piliers-v1-';
+ const fmt=n=>Number(n).toLocaleString('fr-FR',{maximumFractionDigits:1});
+ const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
+ function monday(d){const t=new Date(d+'T12:00:00');t.setDate(t.getDate()-(t.getDay()+6)%7);return H.dateKey(t);}
+ function dateText(d,options){return new Date(d+'T12:00:00').toLocaleDateString('fr-FR',options);}
+ const answer=(value,label,key)=>`<label>${label}<select name="${key}"><option value="">Non renseigné</option><option value="yes"${value===true?' selected':''}>Fait</option><option value="no"${value===false?' selected':''}>Non fait</option></select></label>`;
+ const bool=v=>v==='yes'?true:v==='no'?false:null;
+ function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
+  const valid=()=>!closed&&uid===getUid();
+  const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
+  let tab='home',period='day',closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0;
+  const nutrition=U.createStore(db,documentId,uid,getUid);
+  const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
+  const dayRef=()=>own().doc(prefix+date);
+  const today=()=>rows[date]||{};
+  function calendar(){
+   const thisWeek=days.filter(d=>d>=activationDays);
+   const totals=P.weekScore(thisWeek.map(d=>P.dayScore(rows[d])));
+   const weekly=new Map();
+   for(const day of days){
+    const week=monday(day);
+    if(week<first)continue;
+    if(!weekly.has(week))weekly.set(week,[]);
+    weekly.get(week).push(P.dayScore(rows[day]));
+   }
+   return {totals,buckets:period==='day'?days.slice(-7).map(d=>({label:dateText(d,{weekday:'short',day:'numeric'}),p:P.dayScore(rows[d]).pillars,max:25})):
+    [...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),p:P.weekScore(list).pillars,max:175}))};
+  }
+  function chart(buckets){
+   return `<div class="lg-scale"><span>${period==='day'?25:175} pts</span><span>0</span></div><div class="lg-plot">${buckets.map(b=>`<div class="lg-chart-col"><div class="lg-bars">${P.KEYS.map(k=>{const s=b.p[k],v=typeof s==='number'?s:s.points;return `<span class="lg-bar ${k}" style="--pct:${v/b.max*100}%" aria-hidden="true"></span>`;}).join('')}</div><small>${b.label}</small></div>`).join('')}</div>
+   <div class="lg-legend">${P.KEYS.map(k=>`<span class="${k}"><i></i>${titles[k]}</span>`).join('')}</div>
+   <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li>${b.label} : ${P.KEYS.map(k=>{const s=b.p[k];return titles[k]+' '+(typeof s==='number'?s:s.points+(s.status==='missing'?' (non renseigné)':''));}).join(' · ')}</li>`).join('')}</ul></details>`;
+  }
+  function dashboard(){
+   const d=P.dayScore(today()),{totals,buckets}=calendar();
+   const min=Math.min(...P.KEYS.map(k=>d.pillars[k].points)), low=P.KEYS.filter(k=>d.pillars[k].points===min).map(k=>titles[k]).join(', ');
+   return `<header class="lg-title"><p>PERFORMANCE DURABLE</p><h2>Mes quatre piliers</h2><strong>${loading||failed?'—':d.total}<small> / 100 aujourd’hui</small></strong><p>${loading?'Chargement des scores…':failed?'Données indisponibles.':(min<25?'En retrait : '+low:'Tous les piliers au maximum.')}</p></header>
+   <div class="lg-grid">${P.KEYS.map(k=>`<button type="button" class="lg-tile ${k}" data-lg-tab="${k}"><span>${titles[k]}</span><strong>${loading||failed?'—':d.pillars[k].points}<small>/25</small></strong><b>${loading||failed?'—':states[d.pillars[k].status]}</b><span>${labels[k]}</span></button>`).join('')}</div>
+   <button type="button" class="lg-action" data-lg-tab="nutrition">📷 Saisir ou photographier un repas</button>
+   <section class="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected"><button type="button" data-lg-period="day" aria-pressed="${period==='day'}">Jour</button><button type="button" data-lg-period="week" aria-pressed="${period==='week'}">Semaine</button></div></div>
+   ${loading||failed?'':`<p>Semaine en cours : <strong>${totals.total} / ${totals.possible} pts</strong> aux jours écoulés.</p>
+   <p>Sommeil : ${totals.sleepDebt>0?fmt(totals.sleepDebt)+' pts d’écart à récupérer':'pas d’écart de points enregistré'}.</p>${chart(buckets)}`}</section>`;
+  }
+  function detail(){
+   const a=today(), score=P.dayScore(a).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{}, detailScore=loading||failed?'—':score.points+' / 25 · '+states[score.status];
+   const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];
+   const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??settings.target)}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. La saisie est manuelle en V1.</p>`:
+    tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Une séance non prévue ne retire pas de points.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
+    tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
+   return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><p id="lg-detail-score">${detailScore}</p>${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+  }
+  function render(){
+   if(!valid())return;
+   view?.close();view=null;
+   el.innerHTML=`<nav class="lg-tabs" aria-label="Les quatre piliers">${[['home','Accueil'],...P.KEYS.map(k=>[k,titles[k]])].map(([k,label])=>`<button type="button" data-lg-tab="${k}" ${tab===k?'aria-current="page"':''}>${label}</button>`).join('')}</nav><p class="lg-message" role="status">${esc(error)}</p>${tab==='home'?dashboard():detail()}${failed?'<button type="button" data-lg-retry>Réessayer</button>':''}`;
+   if(tab==='nutrition'&&!loading&&!failed){
+    view=U.mount(el.querySelector('#home-nutrition-root'),{date,store:nutrition,valid,onBusy:()=>{},compact:true,onChange:async()=>refreshNutrition(true)});
+   }
+  }
+  function message(t){
+   error=t;
+   const node=el.querySelector('.lg-message');
+   if(node)node.textContent=t;
+  }
+  async function refreshNutrition(persist){
+   if(!valid())return;
+   const current=++request;
+   try{
+    const [meals,reference]=await Promise.all([nutrition.list(date),nutrition.getReference()]);
+    if(!valid()||current!==request)return;
+    const value={progress:P.nutritionProgress(N.totals(meals),reference),reference};
+    const hasInput=value.progress?.some(x=>x!=null);
+    if(persist||hasInput||today().nutrition){
+     const old=today().nutrition;
+     if(!old||JSON.stringify(old.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(old.reference))!==JSON.stringify(N.parseReference(reference)))await dayRef().set({nutrition:value},{merge:true});
+     if(!valid()||current!==request)return;
+     rows[date]={...today(),nutrition:value};
+    }
+    const node=el.querySelector('#lg-detail-score');
+    if(node){const s=P.dayScore(today()).pillars.nutrition;node.textContent=s.points+' / 25 · '+states[s.status];}
+    if(tab==='home'&&!loading)render();
+   }catch(_){if(valid()&&current===request)message('Impossible d’actualiser le score nutrition. Le journal des repas reste la source.');}
+  }
+  async function load(){
+   try{
+    loading=true;failed=false;error='';render();
+    const [docs,conf]=await Promise.all([
+     own().orderBy(documentId).startAt(prefix+first).endAt(prefix+date).get({source:'server'}),
+     own().doc(prefix+'settings').get({source:'server'})
+    ]);
+    if(!valid())return;
+    rows={};docs.forEach(d=>{const k=d.id.slice(prefix.length);if(days.includes(k))rows[k]=d.data();});
+    settings=conf.exists?conf.data():{};
+    await refreshNutrition(false);
+   }catch(_){if(valid()){failed=true;error='Historique indisponible. Réessaie avant de saisir.';}}
+   finally{loading=false;render();}
+  }
+  const busy=()=>saving||view?.isBusy()===true;
+  const hasDraft=()=>dirty||view?.isDirty()===true;
+  const canLeave=()=>!busy()&&(!hasDraft()||confirm('Quitter sans enregistrer la saisie ?'));
+  const click=e=>{
+   const t=e.target.closest('button');
+   if(!t||!valid())return;
+   if(t.hasAttribute('data-lg-retry')){load();return;}
+   if(t.dataset.lgTab&&t.dataset.lgTab!==tab){
+    if(!canLeave())return;
+    tab=t.dataset.lgTab;error='';dirty=false;render();
+    el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+    el.scrollIntoView({block:'start'});
+   }
+   if(t.dataset.lgPeriod){period=t.dataset.lgPeriod;render();el.querySelector('[data-lg-period="'+period+'"]')?.focus();}
+  };
+  const changed=e=>{if(e.target.closest('.lg-detail form'))dirty=true;};
+  const submit=async e=>{
+   if(!e.target.matches('.lg-detail form'))return;
+   e.preventDefault();if(!valid()||failed||loading||saving)return;
+   const data=new FormData(e.target),kind=tab;
+   const number=k=>data.get(k)===''?null:Number(data.get(k));
+   const entry=kind==='sleep'?{target:number('target'),night:number('night'),nap:number('nap')}:
+    kind==='mobility'?{routine:bool(data.get('routine')),plan:data.get('plan'),done:data.get('plan')?bool(data.get('done')):null}:
+    {social:bool(data.get('social')),emotion:bool(data.get('emotion')),cognitive:bool(data.get('cognitive'))};
+   if(kind==='sleep'&&((entry.night??0)+(entry.nap??0)>1440||!entry.target)){message('Vérifie la cible et la durée totale, maximum 24 heures.');return;}
+   saving=true;e.target.querySelector('fieldset').disabled=true;message('Enregistrement…');
+   let stored=false;
+   try{
+    if(kind==='sleep'){
+     const batch=db.batch();batch.set(dayRef(),{sleep:entry},{merge:true});batch.set(own().doc(prefix+'settings'),{target:entry.target},{merge:true});
+     await batch.commit();
+    }else await dayRef().set({[kind]:entry},{merge:true});
+    if(!valid())return;
+    rows[date]={...today(),[kind]:entry};if(kind==='sleep')settings.target=entry.target;
+    dirty=false;stored=true;error='Enregistré.';
+   }catch(_){if(valid())message('Enregistrement impossible. La saisie reste ici.');}
+   finally{saving=false;if(valid()){if(stored)render();else e.target.querySelector('fieldset').disabled=false;}}
+  };
+  el.addEventListener('click',click);el.addEventListener('input',changed);el.addEventListener('submit',submit);
+  load();
+  return {date,canLeave,busy,hasDraft,close(){closed=true;view?.close();el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('submit',submit);el.replaceChildren();}};
+ }
+ root.PiliersUI={mount};
+})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic);

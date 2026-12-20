@@ -34,11 +34,13 @@
       },
       async getGoals(){const doc=await read(data().doc(goalId));return P.parseGoals(doc.exists?doc.data():{});},
       async saveDay(row){const clean=P.parseDay(row.date,row);check();await data().doc(P.dayId(clean.date)).set(clean);check();},
-      async deleteDay(date){check();const refs=[data().doc(P.dayId(date)),...await nutrition.refs(date)];for(let i=0;i<refs.length;i+=400){check();const batch=db.batch();refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit();check();}},
+      async deleteDay(date){check();const refs=[data().doc(P.dayId(date)),data().doc('piliers-v1-'+date),...await nutrition.refs(date)];for(let i=0;i<refs.length;i+=400){check();const batch=db.batch();refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit();check();}},
       async saveGoals(goals){const clean=P.parseGoals(goals);check();await data().doc(goalId).set(clean);check();},
       async eraseJournal(){
         const snap=await read(data().orderBy(documentId).startAt(P.PREFIX).endAt(P.PREFIX+'\uf8ff'));
         const refs=[];snap.forEach(doc=>{if(P.dateFromId(doc.id))refs.push(doc.ref);});
+        const cockpit=await read(data().orderBy(documentId).startAt('piliers-v1-').endAt('piliers-v1-\uf8ff'));
+        cockpit.forEach(doc=>refs.push(doc.ref));
         refs.push(data().doc(goalId),...await nutrition.refs());
         for(let i=0;i<refs.length;i+=400){check();const batch=db.batch();refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit();check();}
       }
@@ -94,7 +96,7 @@
         <div id="pd-summary"></div><div id="pd-history"></div>
         <p class="pd-help">— = non renseigné. La revue décrit vos observations, pas votre état de santé. Les habitudes enregistrées correspondent aux journées saisies.</p>
       </section>
-      <details class="pd-panel pd-privacy"><summary>Données et confidentialité</summary><p>Les saisies sont enregistrées dans votre espace personnel Firebase, distinct des données familiales. Le journal réutilise les pas disponibles dans « Santé &amp; Équilibre » ; il ne collecte pas de données supplémentaires via le téléphone. Photos facultatives, compressées sur ton appareil et stockées séparément dans ton espace personnel ; téléchargées seulement à la demande. Aucune donnée ni photo n’est envoyée à une IA.</p><button type="button" id="pd-erase" class="pd-secondary" disabled>Effacer mon journal, repas, photos et habitudes</button><p class="pd-help">Ne supprime pas les pas synchronisés ni les autres données du Général.</p></details>`;
+      <details class="pd-panel pd-privacy"><summary>Données et confidentialité</summary><p>Les saisies sont enregistrées dans votre espace personnel Firebase, distinct des données familiales. Le journal réutilise les pas disponibles dans « Santé &amp; Équilibre » ; il ne collecte pas de données supplémentaires via le téléphone. Photos facultatives, compressées sur ton appareil et stockées séparément dans ton espace personnel ; téléchargées seulement à la demande. Aucune donnée ni photo n’est envoyée à une IA.</p><button type="button" id="pd-erase" class="pd-secondary" disabled>Effacer mon journal, repas, photos et suivi des piliers</button><p class="pd-help">Ne supprime pas les pas synchronisés ni les autres données du Général.</p></details>`;
     const fields=$('pd-form'),goalsForm=$('pd-goals-form');
     function message(id,text,error=false){if(!valid())return;const el=$(id);el.textContent=text;el.classList.toggle('pd-error',error);}
     function lock(){
@@ -182,14 +184,14 @@
       finally{if(valid()){c.busy=false;lock();}}
     });
     $('pd-delete-day').addEventListener('click',async()=>{
-      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer les saisies manuelles, repas et photos de cette journée ? Les pas synchronisés seront conservés.'))return;
+      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer les saisies manuelles, repas, photos et scores des piliers de cette journée ? Les pas synchronisés seront conservés.'))return;
       const day=c.selected;c.busy=true;lock();
       try{await store.deleteDay(day);if(!valid())return;delete c.journal[day];fill();mountNutrition();message('pd-save-status','Journée effacée.');}
       catch(_){message('pd-save-status','Suppression impossible. Réessayez.',true);}
       finally{if(valid()){c.busy=false;lock();}}
     });
     $('pd-erase').addEventListener('click',async()=>{
-      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer définitivement toutes vos saisies Performance durable, repas, photos et vos trois habitudes ? Les autres données du Général et les pas synchronisés seront conservés.'))return;
+      if(!valid()||!c.loaded||c.busy||c.nutritionBusy||!confirm('Effacer définitivement toutes vos saisies Performance durable, repas, photos et le suivi des quatre piliers ? Les autres données du Général et les pas synchronisés seront conservés.'))return;
       c.busy=true;lock();
       try{await store.eraseJournal();if(!valid())return;c.journal={};c.goals=P.parseGoals({});fill();fillGoals();mountNutrition();message('pd-load-status','Journal, repas, photos et habitudes effacés.');}
       catch(_){message('pd-load-status','Suppression incomplète ou impossible. Actualisez pour vérifier.',true);}
