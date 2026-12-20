@@ -4,10 +4,12 @@
     <!-- Envoi vers Firebase (Auth + Firestore). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- SEULE permission santé demandée : lecture des pas. Aucune lecture en
+    <!-- Permissions santé séparées : lecture des pas et du sommeil. Aucune lecture en
          arrière-plan (READ_HEALTH_DATA_IN_BACKGROUND volontairement absente) :
          la synchronisation se fait uniquement application ouverte. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
 
     <!-- Nécessaire pour détecter Health Connect sur Android 13 et moins. -->
     <queries>

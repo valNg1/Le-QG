@@ -436,3 +436,21 @@ test("performance : seul le titulaire dispose du journal et des habitudes, même
   await assertSucceeds(day.delete());
   await assertSucceeds(settings.delete());
 });
+
+test("une nuit Santé Connect appartient uniquement au titulaire du compte", async () => {
+  const owner = testEnv.authenticatedContext("sleep-owner").firestore();
+  const other = testEnv.authenticatedContext("sleep-other").firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const imported = db => db.collection("users").doc("sleep-owner").collection("data").doc("piliers-hc-2026-12-20");
+  const manual = db => db.collection("users").doc("sleep-owner").collection("data").doc("piliers-v1-2026-12-20");
+  await assertSucceeds(manual(owner).set({sleep:{night:400,nap:20,target:450}}));
+  await assertSucceeds(imported(owner).set({night:420,target:450}));
+  await assertSucceeds(imported(owner).set({night:426,target:450}));
+  assert.deepEqual((await imported(owner).get()).data(),{night:426,target:450});
+  await assertFails(imported(other).get());
+  await assertFails(imported(other).set({night:500}));
+  await assertFails(imported(other).delete());
+  await assertFails(imported(guest).get());
+  await assertSucceeds(imported(owner).delete());
+  assert.deepEqual((await manual(owner).get()).data().sleep,{night:400,nap:20,target:450});
+});

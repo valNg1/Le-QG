@@ -1,15 +1,13 @@
 # Le Général Pas — application compagnon Android
 
-Lit **uniquement** le nombre de pas dans **Health Connect** (permission
-`READ_STEPS`) et l'envoie vers **votre** compte Le Général (Firebase).
-Projet séparé du site : il n'a aucun effet sur `index.html`.
+Lit les pas et, avec une autorisation séparée, la durée de la dernière nuit dans **Santé Connect**. Envoi à la demande vers **votre** compte Le Général.
 
 ## Ce que fait / ne fait pas l'application
 
 | Fait | Ne fait pas |
 |---|---|
 | Lit les pas des 7 derniers jours quand vous appuyez sur « Synchroniser maintenant » | Aucune lecture en arrière-plan (permission `READ_HEALTH_DATA_IN_BACKGROUND` volontairement absente) |
-| Envoie un document par jour vers `users/{votre uid}/healthSteps/{date}` | Aucune autre donnée de santé (ni sommeil, ni fréquence cardiaque) |
+| Envoie un document par jour vers `users/{votre uid}/healthSteps/{date}` | Aucune fréquence cardiaque, aucun horaire ni phase de sommeil envoyés |
 | Ne conserve pas votre mot de passe (seulement un jeton de renouvellement, privé au téléphone) | Aucune clé privée, aucun service account |
 | N'envoie jamais de 0 pour un jour sans enregistrement | Aucune sauvegarde cloud du jeton (`allowBackup=false`) |
 
@@ -42,6 +40,13 @@ gradle testDebugUnitTest assembleDebug
 2. **Autoriser la lecture des pas** (dialogue Health Connect, une seule permission : *Pas*).
 3. **Synchroniser maintenant** : le message « Envoi réussi » n'apparaît que si Firestore a accepté l'écriture.
 4. Ouvrir **Le Général › Santé › Santé & Équilibre** : les pas du jour apparaissent, avec la source et l'heure de synchro.
+
+## Sommeil
+
+1. Dans l’application Android, touchez **Synchroniser ma nuit** et autorisez le sommeil en lecture seule.
+2. Votre application de suivi doit déjà écrire ses nuits dans Santé Connect. L’import retient une séance de nuit terminée, datée du réveil ; une sieste ne remplace pas la nuit.
+3. Vérifiez la durée dans **Le Général › Sommeil** sur le web. Elle compte dans le score si une cible est définie ; une nuit saisie à la main est prioritaire. Les siestes manuelles ne sont pas modifiées.
+4. Le document privé du compte ne contient que la durée et, s’il est renseigné, le repère du Général utilisé pour le score. **Supprimer l’import** efface ce document depuis l’onglet Sommeil. Vous pouvez aussi retirer l’autorisation Android à tout moment. Aucune synchronisation en arrière-plan.
 
 ## Cas particuliers
 

@@ -14,16 +14,23 @@ object Http {
         body: String,
         contentType: String = "application/json",
         headers: Map<String, String> = emptyMap(),
-    ): HttpResult {
+    ): HttpResult = request("POST", url, body, contentType, headers)
+
+    fun get(url: String, headers: Map<String, String> = emptyMap()): HttpResult =
+        request("GET", url, null, null, headers)
+
+    private fun request(method: String, url: String, body: String?, contentType: String?, headers: Map<String, String>): HttpResult {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
+            conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", contentType)
+            if (contentType != null) conn.setRequestProperty("Content-Type", contentType)
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""

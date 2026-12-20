@@ -68,3 +68,16 @@ test('le total est plafonné à 100, les dates futures sont exclues par le table
 test('compteur P1: seules les tâches personnelles étoilées et ouvertes comptent',()=>{
  assert.equal(P.openP1([{star:true,done:false},{star:true,done:true},{star:false,done:false}]),1);
 });
+
+test('Santé Connect imports one duration without overwriting manual night or nap',()=>{
+ const {useImportedSleep,dayScore}=require('../piliers-logic');
+ const imported={night:420,target:480};
+ assert.deepEqual(useImportedSleep({nap:20,target:480},imported),{night:420,nap:20,target:480,imported:true});
+ assert.equal(dayScore({sleep:useImportedSleep({nap:20},imported)}).pillars.sleep.points,23);
+ assert.equal(useImportedSleep({night:0,nap:30,target:480},imported).night,0);
+ assert.equal(useImportedSleep({night:390,nap:30,target:480},imported).imported,false);
+ assert.equal(useImportedSleep(null,null).imported,false);
+ assert.equal(useImportedSleep(undefined,{night:1441}).night,undefined);
+ assert.equal(useImportedSleep(undefined,{night:420,target:450},510).target,450);
+ assert.equal(useImportedSleep(undefined,{night:420},510).target,510);
+});

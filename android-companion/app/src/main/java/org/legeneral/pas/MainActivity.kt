@@ -16,6 +16,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
@@ -23,22 +25,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.Instant
+import java.time.Duration
+import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 
 /**
- * Application compagnon minimale : lit les pas dans Health Connect
- * (permission READ_STEPS uniquement) et les envoie vers le compte Firebase
+ * Application compagnon minimale : lit les pas et la dernière nuit dans Health Connect
+ * (permissions distinctes) et les envoie vers le compte Firebase
  * de l'utilisateur. Interface construite en code : aucun fichier de layout.
  */
 class MainActivity : ComponentActivity() {
 
     private val readSteps = HealthPermission.getReadPermission(StepsRecord::class)
 
+    private val readSleep = HealthPermission.getReadPermission(SleepSessionRecord::class)
+    private var requestedSleep = false
+
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
-        if (readSteps in granted) show("Autorisation accordée. Vous pouvez synchroniser.")
-        else show("Autorisation refusée. Sans elle, aucun pas ne peut être lu. Vous pouvez l'accorder dans les réglages Health Connect.")
+        val requested = if (requestedSleep) readSleep else readSteps
+        if (requested in granted) {
+            if (requestedSleep) syncSleep()
+            else show("Autorisation accordée. Vous pouvez synchroniser les pas.")
+        } else show("Autorisation non accordée. Vous pouvez la modifier dans les réglages Santé Connect.")
         refreshUi()
     }
 
@@ -51,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var btnPermission: Button
     private lateinit var btnSettings: Button
     private lateinit var btnSync: Button
+    private lateinit var btnSleep: Button
     private lateinit var btnLogout: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,8 +107,9 @@ class MainActivity : ComponentActivity() {
         btnPermission = btn("Autoriser la lecture des pas") { requestPermission() }
         btnSettings = btn("Ouvrir les réglages Health Connect") { openHealthConnectSettings() }
         btnSync = btn("Synchroniser maintenant") { syncNow() }
+        btnSleep = btn("Synchroniser ma nuit") { syncSleep() }
         btnLogout = btn("Se déconnecter (révoquer l'accès)") { doLogout() }
-        listOf(btnPermission, btnSettings, btnSync, btnLogout).forEach { root.addView(it) }
+        listOf(btnPermission, btnSettings, btnSync, btnSleep, btnLogout).forEach { root.addView(it) }
 
         status = TextView(this).apply { textSize = 15f; setPadding(0, pad, 0, 0) }
         root.addView(status)
@@ -106,7 +119,7 @@ class MainActivity : ComponentActivity() {
     private fun show(msg: String) { status.text = msg }
 
     private fun setBusy(busy: Boolean) {
-        listOf(btnLogin, btnPermission, btnSync, btnLogout).forEach { it.isEnabled = !busy }
+        listOf(btnLogin, btnPermission, btnSync, btnSleep, btnLogout).forEach { it.isEnabled = !busy }
     }
 
     /** Affiche seulement les boutons utiles à l'état courant. */
@@ -116,6 +129,7 @@ class MainActivity : ComponentActivity() {
         who.text = if (signedIn) "Compte : ${Auth.email(this)}" else "Non connecté"
         btnLogout.visibility = if (signedIn) View.VISIBLE else View.GONE
         btnSync.visibility = View.GONE
+        btnSleep.visibility = View.GONE
         btnPermission.visibility = View.GONE
         btnSettings.visibility = View.GONE
 
@@ -133,6 +147,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (!signedIn) return
+        btnSleep.visibility = View.VISIBLE
+        btnSettings.visibility = View.VISIBLE
+        btnSettings.text = "Ouvrir les réglages Santé Connect"
+        btnSettings.setOnClickListener { openHealthConnectSettings() }
         lifecycleScope.launch {
             val granted = try {
                 HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions()
@@ -157,7 +175,7 @@ class MainActivity : ComponentActivity() {
             try {
                 withContext(Dispatchers.IO) { Auth.signIn(this@MainActivity, e, p) }
                 password.text.clear()
-                show("Connecté. Autorisez maintenant la lecture des pas.")
+                show("Connecté. Choisissez les données à synchroniser.")
             } catch (ex: AuthException) {
                 show(ex.message ?: "Connexion impossible.")
             } catch (ex: Exception) {
@@ -170,11 +188,12 @@ class MainActivity : ComponentActivity() {
 
     private fun doLogout() {
         Auth.signOut(this)
-        show("Déconnecté : le jeton de session a été effacé de ce téléphone. Pour retirer aussi la lecture des pas, utilisez les réglages Health Connect.")
+        show("Déconnecté : le jeton de session a été effacé de ce téléphone. Pour retirer aussi les autorisations de lecture, utilisez les réglages Health Connect.")
         refreshUi()
     }
 
     private fun requestPermission() {
+        requestedSleep = false
         permissionLauncher.launch(setOf(readSteps))
     }
 
@@ -192,6 +211,70 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")))
         } catch (e: Exception) {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
+        }
+    }
+
+    private fun syncSleep() {
+        setBusy(true); show("Lecture de la dernière nuit dans Santé Connect…")
+        lifecycleScope.launch {
+            try {
+                val uid = Auth.uid(this@MainActivity) ?: throw AuthException("Session absente : reconnectez-vous.")
+                val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                if (readSleep !in client.permissionController.getGrantedPermissions()) {
+                    requestedSleep = true
+                    permissionLauncher.launch(setOf(readSleep))
+                    return@launch
+                }
+
+                val now = Instant.now()
+                val zone = ZoneId.systemDefault()
+                val start = now.atZone(zone).toLocalDate().minusDays(2).atStartOfDay(zone).toInstant()
+                val sessions = mutableListOf<SleepWindow>()
+                var next: String? = null
+                do {
+                    val response = client.readRecords(ReadRecordsRequest(
+                        SleepSessionRecord::class, TimeRangeFilter.between(start, now), pageToken = next,
+                    ))
+                    for (record in response.records) {
+                        val awakeSeconds = record.stages.filter { stage ->
+                            stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED ||
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED
+                        }.sumOf { Duration.between(it.startTime, it.endTime).seconds.coerceAtLeast(0) }
+                        val asleepMinutes = (Duration.between(record.startTime, record.endTime).seconds - awakeSeconds) / 60
+                        sessions += SleepWindow(record.startTime, record.endTime, asleepMinutes)
+                    }
+                    next = response.pageToken
+                } while (next != null)
+
+                val night = SleepSync.latest(sessions, now, zone)
+                if (night == null) {
+                    show("Aucune nuit récente trouvée dans Santé Connect. Vérifiez que votre appli de suivi y écrit le sommeil. Rien n’a été envoyé.")
+                    return@launch
+                }
+
+                val result = withContext(Dispatchers.IO) {
+                    val token = Auth.freshIdToken(this@MainActivity)
+                    val target = Firestore.sleepTarget(token, uid)
+                    Firestore.commit(token, SleepSync.commitBody(Config.PROJECT_ID, uid, night, target))
+                }
+                if (result.ok) {
+                    show("Nuit du ${night.day} synchronisée : ${night.minutes / 60} h %02d. Retrouvez-la dans Le Général › Sommeil.".format(night.minutes % 60))
+                } else {
+                    show(if (result.code == 403) "Envoi refusé. Vérifiez que vous êtes connecté à votre compte Le Général." else Firestore.explain(result))
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: AuthException) {
+                show(ex.message ?: "Session invalide.")
+                refreshUi()
+            } catch (_: SecurityException) {
+                show("Autorisez la lecture du sommeil dans Santé Connect. Rien n’a été envoyé.")
+            } catch (_: Exception) {
+                show("Synchronisation impossible. Vérifiez la connexion et réessayez.")
+            } finally {
+                setBusy(false)
+            }
         }
     }
 

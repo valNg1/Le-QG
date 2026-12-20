@@ -13,6 +13,12 @@
  function result(value,count,expected){
   return {points:points(value),status:count===0?'missing':count<expected?'partial':'recorded'};
  }
+ function useImportedSleep(manual={},imported={},fallbackTarget){
+  const validTarget=n=>Number.isInteger(n)&&n>=1&&n<=1440;
+  if(known(manual?.night)||!Number.isInteger(imported?.night)||imported.night<1||imported.night>1440)return {...manual,imported:false};
+  const target=[manual?.target,imported.target,fallbackTarget].find(validTarget);
+  return {...manual,night:imported.night,target,imported:true};
+ }
  function sleepScore({night,nap,target}={}){
   const n=known(night),p=known(nap),goal=known(target)&&target>0;
   const sum=Math.min(1440,(n?night:0)+(p?nap:0));
@@ -53,5 +59,5 @@
   return {pillars,total:Object.values(pillars).reduce((a,p)=>a+p,0),possible:days.length*100,sleepDebt:Math.round(debt*10)/10};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,nutritionProgress,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,nutritionProgress,useImportedSleep,openP1};
 });

@@ -42,7 +42,10 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
-  const referenceWatchers=new Set();
+  const referenceWatchers=new Set(), sleepWatchers=new Set(), imported=new Map();
+  const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
+  const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
+  window.syncNight=()=>{imported.set(day(),{night:420,target:480});notifySleep();};
   let referenceMode='none';
   window.changeReferenceFromAnotherSession=(mode,notify=true)=>{referenceMode=mode;if(notify)for(const listener of referenceWatchers)listener({metadata:{fromCache:false}});};
   const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
@@ -51,7 +54,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},onSnapshot(fn){if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
@@ -181,6 +184,30 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('24 / 25 · Déclaré').waitFor();
  await page.getByRole('button',{name:'Diet',exact:true}).click();
  await page.locator('#home-nutrition-root').getByText('27 g',{exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.locator('[name=target]').fill('480');
+ await page.locator('[name=night]').fill('');
+ await page.locator('[name=nap]').fill('20');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('Enregistré.',{exact:true}).waitFor();
+ await page.evaluate(()=>window.syncNight());
+ await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=night]').inputValue(),'');
+ assert.equal(await page.locator('[name=nap]').inputValue(),'20');
+ assert.match(await page.locator('#lg-detail-score').innerText(),/23 \/ 25/);
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ assert.match(await page.locator('.lg-tile.sleep').innerText(),/23\/25/);
+ await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.locator('[name=night]').fill('400');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('Enregistré.',{exact:true}).waitFor();
+ await page.getByText('Saisie manuelle prioritaire.',{exact:false}).waitFor();
+ assert.match(await page.locator('#lg-detail-score').innerText(),/22 \/ 25/);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Supprimer l’import'}).click();
+ await page.getByText('Import supprimé.',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=night]').inputValue(),'400');
+
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });
