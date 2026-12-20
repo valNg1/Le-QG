@@ -86,6 +86,24 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
  await dietCard.getByText('Déclaré',{exact:true}).waitFor();
  assert.match(await dietCard.innerText(),/7\/25/);
+ const quadrant=page.getByRole('group',{name:'Quadrant des quatre piliers'});
+ const geometry=await quadrant.locator('.lg-tile').evaluateAll(nodes=>nodes.map(el=>{
+  const r=el.getBoundingClientRect(),bubble=el.querySelector('.lg-bubble');
+  return {x:r.x,y:r.y,w:bubble.getBoundingClientRect().width,style:getComputedStyle(bubble).borderTopStyle};
+ }));
+ assert.equal(geometry.length,4);
+ assert.equal(geometry[0].y,geometry[1].y);
+ assert.equal(geometry[0].x,geometry[2].x);
+ assert.ok(geometry[2].y>geometry[0].y);
+ assert.ok(geometry[1].x>geometry[0].x);
+ assert.ok(geometry[1].w>geometry[0].w);
+ assert.equal(geometry[0].style,'dashed');
+ assert.equal(geometry[1].style,'solid');
+ await quadrant.getByRole('button',{name:/Sommeil.*Non renseigné/}).click();
+ await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('none',false);window.dispatchEvent(new Event('pageshow'));});
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('workshop',false);window.dispatchEvent(new Event('focus'));});

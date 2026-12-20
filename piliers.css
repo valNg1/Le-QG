@@ -14,16 +14,26 @@
 #lg-cockpit h3{font-size:17px}
 #lg-cockpit .lg-title,#lg-cockpit .lg-history,#lg-cockpit .lg-detail{padding:14px;border:1px solid var(--lg-edge);border-radius:14px;background:var(--lg-panel);margin:8px 0}
 #lg-cockpit .lg-title>p:first-child{font-size:10px;letter-spacing:.13em;color:#a6dcb9;font-weight:700}
-#lg-cockpit .lg-title>strong,#lg-cockpit .lg-tile>strong{font-size:32px;line-height:1.1;display:block;margin:7px 0}
-#lg-cockpit .lg-title small,#lg-cockpit .lg-tile small{font-size:12px;color:#c5c6cb}
-#lg-cockpit .lg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#lg-cockpit .lg-title>strong{font-size:32px;line-height:1.1;display:block;margin:7px 0}
+#lg-cockpit .lg-title small{font-size:12px;color:#c5c6cb}
+#lg-cockpit .lg-quadrant{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid #394348;border-radius:22px;background:radial-gradient(ellipse at center,#252f35,#171d21 74%)}
+#lg-cockpit .lg-quadrant::before,#lg-cockpit .lg-quadrant::after{content:"";position:absolute;pointer-events:none;background:#475359;z-index:1}
+#lg-cockpit .lg-quadrant::before{inset:10px auto 10px 50%;width:1px}
+#lg-cockpit .lg-quadrant::after{inset:50% 10px auto;height:1px}
 #lg-cockpit .sleep{--lg-accent:#aeb8fb}
 #lg-cockpit .nutrition{--lg-accent:#8edbb3}
 #lg-cockpit .mobility{--lg-accent:#f0bb78}
 #lg-cockpit .mental{--lg-accent:#efa8ca}
-#lg-cockpit .lg-tile{background:var(--lg-panel);border-top:3px solid var(--lg-accent);padding:10px;text-align:left;min-width:0}
-#lg-cockpit .lg-tile>span:first-child,#lg-cockpit .lg-detail h2{color:var(--lg-accent);font-weight:750}
-#lg-cockpit .lg-tile>b,#lg-cockpit .lg-tile>span:last-child{display:block;color:#c5c6cb;font-size:11px}
+#lg-cockpit .lg-tile{display:grid;grid-template-rows:auto 94px auto auto;align-content:center;justify-items:center;gap:2px;min-width:0;padding:9px 5px;background:transparent;border:0;border-radius:0;text-align:center;color:#eef3f6}
+#lg-cockpit .lg-tile:focus-visible{outline-offset:-4px;position:relative;z-index:2}
+#lg-cockpit .lg-bubble-name,#lg-cockpit .lg-detail h2{color:var(--lg-accent);font-weight:750}
+#lg-cockpit .lg-bubble-stage{display:grid;place-items:center;width:100%;height:100%}
+#lg-cockpit .lg-bubble{display:grid;place-items:center;width:var(--bubble-size);height:var(--bubble-size);max-width:100%;border:2px solid var(--lg-accent);border-radius:50%;background:#293839;color:#f6faf8;font-size:23px;line-height:1;font-variant-numeric:tabular-nums;background:radial-gradient(circle at 35% 22%,color-mix(in srgb,var(--lg-accent) 32%,#20292b),#1b2527 76%);box-shadow:0 0 17px color-mix(in srgb,var(--lg-accent) 23%,transparent)}
+#lg-cockpit .lg-bubble small{font-size:10px;color:#d4dfdc}
+#lg-cockpit .lg-tile-empty .lg-bubble{border-style:dashed;background:transparent;color:var(--lg-accent);box-shadow:none;font-size:18px}
+#lg-cockpit .lg-bubble-status,#lg-cockpit .lg-bubble-hint{color:#c5c6cb;font-size:11px;max-width:100%;overflow-wrap:anywhere}
+#lg-cockpit .lg-bubble-hint{font-size:10px}
+#lg-cockpit .lg-quadrant-key{margin:6px 0;color:#b9c5c7;font-size:10px;text-align:center}
 #lg-cockpit .lg-action{width:100%;margin-top:8px;background:#a5ddba;color:#162a1d;font-weight:700}
 #lg-cockpit .lg-row{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #lg-cockpit .lg-selected{display:flex;gap:4px}

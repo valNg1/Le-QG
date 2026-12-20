@@ -37,11 +37,20 @@
    <div class="lg-legend">${P.KEYS.map(k=>`<span class="${k}"><i></i>${titles[k]}</span>`).join('')}</div>
    <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li>${b.label} : ${P.KEYS.map(k=>{const s=b.p[k];return titles[k]+' '+(typeof s==='number'?s:s.points+(s.status==='missing'?' (non renseigné)':''));}).join(' · ')}</li>`).join('')}</ul></details>`;
   }
+  function quadrant(pillars){
+   return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${P.KEYS.map(k=>{
+    const item=pillars[k],hasScore=!loading&&!failed&&item.status!=='missing'&&item.status!=='unconfigured';
+    const size=Math.round(44+48*Math.sqrt(hasScore?Math.min(25,Math.max(0,item.points))/25:0));
+    const status=loading||failed?'—':states[item.status];
+    const hint=k==='nutrition'&&nutritionCount?nutritionCount+' saisie'+(nutritionCount>1?'s':'')+' du jour':labels[k];
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px"><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-stage"><span class="lg-bubble">${hasScore?`<strong>${item.points}<small>/25</small></strong>`:'<span aria-hidden="true">—</span>'}</span></span><b class="lg-bubble-status">${status}</b><span class="lg-bubble-hint">${hint}</span></button>`;
+   }).join('')}</div><p class="lg-quadrant-key">Taille de la bulle = score · Pointillés = score indisponible</p>`;
+  }
   function dashboard(){
    const d=P.dayScore(today()),{totals,buckets}=calendar();
    const min=Math.min(...P.KEYS.map(k=>d.pillars[k].points)), low=P.KEYS.filter(k=>d.pillars[k].points===min).map(k=>titles[k]).join(', ');
    return `<header class="lg-title"><p>PERFORMANCE DURABLE</p><h2>Mes quatre piliers</h2><strong>${loading||failed?'—':d.total}<small> / 100 aujourd’hui</small></strong><p>${loading?'Chargement des scores…':failed?'Données indisponibles.':(min<25?'En retrait : '+low:'Tous les piliers au maximum.')}</p></header>
-   <div class="lg-grid">${P.KEYS.map(k=>`<button type="button" class="lg-tile ${k}" data-lg-tab="${k}"><span>${titles[k]}</span><strong>${loading||failed?'—':d.pillars[k].points}<small>/25</small></strong><b>${loading||failed?'—':states[d.pillars[k].status]}</b><span>${k==='nutrition'&&nutritionCount?nutritionCount+' saisie'+(nutritionCount>1?'s':'')+' du jour':labels[k]}</span></button>`).join('')}</div>
+   ${quadrant(d.pillars)}
    <button type="button" class="lg-action" data-lg-tab="nutrition">📷 Saisir ou photographier un repas</button>
    <section class="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected"><button type="button" data-lg-period="day" aria-pressed="${period==='day'}">Jour</button><button type="button" data-lg-period="week" aria-pressed="${period==='week'}">Semaine</button></div></div>
    ${loading||failed?'':`<p>Semaine en cours : <strong>${totals.total} / ${totals.possible} pts</strong> aux jours écoulés.</p>
