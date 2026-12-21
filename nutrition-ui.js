@@ -193,7 +193,6 @@
     <div id="pn-editor" class="pn-editor" hidden>
       <h4 id="pn-editor-title">Déclarer un repas</h4>
       <label>Moment<select form="pd-meal-form" id="pn-type">${N.TYPES.map(t=>'<option>'+esc(t)+'</option>').join('')}</select></label>
-      <label>Repas ou boisson<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. omelette, salade, pain"></label>
       <div class="pn-camera"><label for="pn-camera-file">📷 Prendre une photo</label><input id="pn-camera-file" form="pd-meal-form" type="file" accept="image/*" capture="environment"><label for="pn-gallery-file">Choisir une image</label><input id="pn-gallery-file" form="pd-meal-form" type="file" accept="image/*"></div>
       <div id="pn-preview" hidden></div><p id="pn-photo-state" class="pd-help"></p>
       <button type="button" class="pd-secondary" id="pn-remove-photo" hidden>Retirer la photo</button>
@@ -201,6 +200,7 @@
       <p class="pd-help">Photo facultative, conservée dans ton espace privé. Les chiffres ci-dessous correspondent à la portion consommée ; laisse vide si tu ne sais pas.</p>
       <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
       <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation personnelle</option></select></label>
+      <details class="pn-references" id="pn-name-settings"><summary>Ajouter un nom (facultatif)</summary><label>Nom du repas<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. clémentine ou salade"></label></details>
       <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2"></textarea></label>
       <button type="button" id="pn-save" class="pd-primary">Enregistrer le repas</button><button type="button" id="pn-cancel" class="pd-secondary">Annuler</button>
     </div>
@@ -243,10 +243,12 @@
    if(dirty&&!confirm('Abandonner la saisie de repas en cours ?'))return;
    editing=row||null;draftId=row?.id||crypto.randomUUID();photo=undefined;photoToken++;dirty=false;
    $('editor').hidden=false;$('editor-title').textContent=row?'Modifier le repas':'Déclarer un repas';
-   $('type').value=row?.type||quickType||'Déjeuner';$('name').value=row?.name||quickType||'';$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
+   $('type').value=row?.type||quickType||'Déjeuner';
+   const title=row?.name&&![row.type,N.defaultMealName(row.type)].includes(row.name)?row.name:'';
+   $('name').value=title;$('name-settings').open=!!title;$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
    for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
    $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
-   if(!quickType)$('name').focus();
+   if(!quickType)$('type').focus();
    return true;
   }
   function reset(){editing=null;draftId=null;photo=undefined;photoToken++;dirty=false;$('editor').hidden=true;showPhoto(null);}

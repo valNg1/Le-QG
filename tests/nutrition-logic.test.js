@@ -19,7 +19,7 @@ test('rejette date, identifiant, texte et valeurs invalides',()=>{
  for(const bad of [-1,Infinity,'abc',true,100001])assert.throws(()=>N.parseMeal(D,ID,{name:'Repas',protein:bad}));
  assert.throws(()=>N.parseMeal('2026-02-31',ID,{name:'Repas'}));
  assert.throws(()=>N.parseMeal(D,'../x',{name:'Repas'}));
- assert.throws(()=>N.parseMeal(D,ID,{name:' '}));
+ assert.throws(()=>N.parseMeal(D,ID,{name:'x'.repeat(161)}));
  assert.throws(()=>N.parseMeal(D,ID,{name:'Repas',source:'invalid'}));
 });
 test('identifiants distincts et photos JPEG bornées',()=>{
@@ -85,4 +85,10 @@ test('les apports issus de la photo sont identifiés champ par champ',()=>{
  assert.equal(t.protein.estimated,0);
  assert.equal(t.fiber.total,null);
  assert.equal(N.readMeal(date,id,{...input,photoRevision:id}).analysis,undefined);
+});
+
+test('enregistre un repas sans titre et conserve le titre personnalisé',()=>{
+ assert.equal(N.parseMeal(D,ID,{type:'Déjeuner'}).name,'Déjeuner');
+ assert.equal(N.parseMeal(D,ID,{type:'Collation',name:'   '}).name,'En-cas');
+ assert.equal(N.parseMeal(D,ID,{type:'Collation',name:' Clémentine '}).name,'Clémentine');
 });

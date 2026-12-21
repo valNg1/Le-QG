@@ -17,11 +17,13 @@
  }
  function num(v,max,label){if(v==null||v==='')return null;if(!(['number','string'].includes(typeof v))||!String(v).trim())throw Error(label+' : nombre invalide.');
   const n=Number(v);if(!Number.isFinite(n)||n<0||n>max)throw Error(label+' : quantité invalide.');return Math.round(n*10)/10;}
+ function defaultMealName(type){return type==='Collation'?'En-cas':type==='Autre'?'Repas':type;}
  function parseMeal(date,id,input={}){
   mealId(date,id);
-  const name=typeof input.name==='string'?input.name.trim():'';
-  if(!name||name.length>160)throw Error('Indiquez le nom du repas (160 caractères maximum).');
   const type=input.type||'Autre';if(!TYPES.includes(type))throw Error('Type de repas invalide.');
+  const title=typeof input.name==='string'?input.name.trim():'';
+  if(title.length>160)throw Error('Le nom du repas est limité à 160 caractères.');
+  const name=title||defaultMealName(type);
   const source=input.source||'unknown';if(!['label','estimate','unknown'].includes(source))throw Error('Source invalide.');
   const notes=input.notes??'';if(typeof notes!=='string'||notes.length>500)throw Error('Note trop longue.');
   const clean={date,id,name,type,source,notes:notes.trim(),...Object.fromEntries(Object.entries(FIELDS).map(([k,[label,_,max]])=>[k,num(input[k],max,label)])),hasPhoto:input.hasPhoto===true};
@@ -81,5 +83,5 @@
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName};
 });

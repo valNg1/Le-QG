@@ -276,6 +276,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Déjeuner',exact:true}).click()]);
  assert.equal(await chooser.element().getAttribute('id'),'pn-camera-file');
  assert.equal(await page.locator('#pn-type').inputValue(),'Déjeuner');
+ assert.equal(await page.locator('#pn-name').inputValue(),'');
+ assert.equal(await page.locator('#pn-name').isVisible(),false);
  await chooser.setFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
  await page.getByAltText('Photo du repas sélectionnée').waitFor();
  await page.locator('#pn-protein').fill('11');
@@ -291,6 +293,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('#home-nutrition-root').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  await page.locator('#home-nutrition-root #pn-list').getByText('Déjeuner',{exact:true}).waitFor();
  await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).click();
+ await page.getByText('Ajouter un nom (facultatif)',{exact:true}).click();
  await page.locator('#pn-name').fill('En-cas saisi à la main');
  await page.getByRole('button',{name:'Enregistrer le repas'}).click();
  await page.locator('#pn-list').getByText('En-cas saisi à la main',{exact:true}).waitFor();
