@@ -115,6 +115,15 @@
    pillars:Object.fromEntries(values.map(([k,v])=>[k,v.length?round(sum(v)):null])),
    pillarCounts:Object.fromEntries(values.map(([k,v])=>[k,v.length]))};
  }
+ function historySegments(score,weekly=false,days=1){
+  const measured=weekly?score.possible/100:1;
+  return KEYS.map(key=>{
+   const pillar=score.pillars[key];
+   const value=weekly?measured>0&&known(pillar)?pillar/measured:null:pillar.points;
+   const partial=value!==null&&(weekly?score.pillarCounts[key]<days:pillar.provisional===true||pillar.status==='partial');
+   return {key,value,partial};
+  });
+ }
  function remainingActions(input={}){
   const sleep=sleepScore(input.sleep),m=input.mobility||{},mental=input.mental||{}, out=[];
   const add=(id,tab,focus,label,hint)=>out.push({id,tab,focus,label,hint});
@@ -173,5 +182,5 @@
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,cockpitScore,weekCockpit,nutritionMealPlan,remainingActions,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,cockpitScore,weekCockpit,historySegments,nutritionMealPlan,remainingActions,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });

@@ -212,6 +212,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.ok(await page.locator('[data-lg-history-point][data-missing]').count()>0);
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),7);
+ assert.deepEqual(await page.locator('.lg-history-legend li').allTextContents(),['Sommeil','Nutrition','Mobilité','Mental']);
+ const oldDay=page.locator('[data-lg-history-point]').nth(5);
+ const lastDay=page.locator('[data-lg-history-point]').last();
+ assert.ok(await lastDay.locator('[data-lg-segment="nutrition"]').count());
+ assert.ok(await oldDay.locator('[data-lg-segment="sleep"]').count());
+ assert.match(await lastDay.locator('.lg-history-pct').textContent(),/%/);
+ assert.equal(await page.locator('[data-lg-history-point][data-missing] [data-lg-segment]').count(),0);
  await page.getByLabel('Série du graphique').selectOption('sleep');
  assert.equal(await page.locator('.lg-trend.sleep').count(),1);
  assert.equal(await page.locator('[data-lg-history-point]:not([data-missing])').count(),1);
@@ -251,6 +258,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/13\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
  await page.getByText('52 % renseigné',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'7 jours',exact:true}).click();
+ const stack=await lastDay.locator('[data-lg-segment]').evaluateAll(parts=>parts.map(p=>({height:p.getBoundingClientRect().height,top:p.getBoundingClientRect().top,color:getComputedStyle(p).getPropertyValue('--lg-accent').trim()})));
+ assert.ok(stack.length>=2);
+ assert.ok(stack.every(p=>p.height>0));
+ assert.ok(stack[0].top>stack[1].top,'Sommeil et Nutrition sont empilés, pas juxtaposés');
+ assert.notEqual(stack[0].color,stack[1].color);
+
  const points=Number((await dietCard.locator('.lg-bubble strong').innerText()).split('/')[0].replace(',','.'));
  assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(24+13+8+points));
  assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion']);
@@ -323,7 +337,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.match(await page.locator('.lg-tile.sleep').innerText(),/23\/25/);
  assert.equal(await page.locator('.lg-hero-text').getByText('Points acquis',{exact:true}).count(),1);
  assert.match(await page.locator('.lg-completeness').innerText(),/Progression des saisies/);
- assert.match(await page.locator('[data-lg-regularity]').innerText(),/2\/7 nuits suivies/);
+ assert.equal(await page.locator('[data-lg-regularity]').count(),0);
+ assert.equal(await page.getByText('Régularité sommeil · 7 jours',{exact:false}).count(),0);
  assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  for(const [width,height] of [[320,640],[360,640],[412,780],[430,844]]){
   await page.setViewportSize({width,height});

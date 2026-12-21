@@ -123,7 +123,6 @@
    const thisWeek=days.filter(d=>d>=activationDays);
    const score=day=>P.cockpitScore(scoredRow(day));
    const totals=P.weekCockpit(thisWeek.map(score));
-   const recent=days.slice(-7).map(score);
    const weekly=new Map();
    if(period==='week')for(const day of days){
     const week=monday(day);
@@ -133,32 +132,37 @@
    }
    const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekCockpit(list),slots:list.length*4})):
     days.slice(period==='30'?-30:-7).map(day=>({label:dateText(day,{weekday:'short',day:'numeric',month:'short'}),short:dateText(day,{day:'numeric'}),score:score(day),slots:4}));
-   return {totals,buckets,regularity:P.sleepRegularity(recent)};
+   return {totals,buckets};
   }
   function chart(buckets){
-   const labels=buckets.length<=7?buckets:buckets.filter((_,i)=>i===0||i===buckets.length-1||i%7===0);
+   const weekly=period==='week',stacked=metric==='global',dense=buckets.length>7;
    function point(b){
-    if(metric==='global')return {value:period==='week'?b.score.average:b.score.total,partial:b.score.coverage<100};
-    const weekly=period==='week', item=b.score.pillars[metric], units=weekly?b.score.pillarCounts[metric]:1;
+    if(stacked)return {value:weekly?b.score.average:b.score.total,partial:b.score.coverage<100};
+    const item=b.score.pillars[metric], units=weekly?b.score.pillarCounts[metric]:1;
     const points=weekly?item:item.points;
-    return {value:points===null?null:Math.round(points/(25*units)*100),partial:weekly?units<b.slots/4:item.provisional||item.status==='partial'};
+    return {value:points===null||!units?null:Math.round(points/(25*units)*100),partial:weekly?units<b.slots/4:item.provisional||item.status==='partial'};
    }
    const scoreText=b=>{
     const p=point(b);
-    return p.value===null?'Aucun score':fmt(p.value)+(metric==='global'?' / 100 points acquis':' % de la cible')+(p.partial?' provisoire':'');
+    return p.value===null?'Aucun score':fmt(p.value)+' %'+(p.partial?' · provisoire':'');
    };
    const pillarText=(b,k)=>{
     const v=b.score.pillars[k];
-    if(period==='week')return v===null?'—':fmt(v)+' / '+(25*b.score.pillarCounts[k]);
-    return v.points===null?states[v.status]:fmt(v.points)+' / 25';
+    if(weekly)return v===null?'Non renseigné':fmt(v)+' / '+(25*b.score.pillarCounts[k]);
+    return v.points===null?'Non renseigné':fmt(v.points)+' / 25';
    };
-   return `<div class="lg-chart-grid" aria-hidden="true"><div class="lg-chart-scale"><span>100</span><span>50</span><span>0</span></div>
-   <div class="lg-trend ${metric}">${buckets.map(b=>{
+   const legend=stacked?`<ul class="lg-history-legend" aria-label="Couleurs des piliers">${P.KEYS.map(k=>`<li class="${k}"><i aria-hidden="true"></i>${titles[k]}</li>`).join('')}</ul>`:'';
+   return `${legend}<div class="lg-chart-grid" style="--history-days:${buckets.length}" aria-hidden="true"><div class="lg-chart-scale"><span>100 %</span><span>50 %</span><span>0 %</span></div>
+   <div class="lg-trend ${metric}${stacked?' lg-trend-stacked':''}">${buckets.map(b=>{
     const p=point(b),v=p.value,missing=v===null,partial=!missing&&p.partial;
-    return `<div class="lg-trend-point${partial?' lg-trend-partial':''}" data-lg-history-point${missing?' data-missing':v===0?' data-zero':''} title="${esc(b.label+' : '+scoreText(b))}"><i style="--pct:${v??0}%"></i></div>`;
+    const segments=stacked&&!missing?P.historySegments(b.score,weekly,b.slots/4):[];
+    const bars=stacked?segments.filter(x=>x.value!==null&&x.value>0).map(x=>`<i class="lg-history-segment ${x.key}${x.partial?' is-partial':''}" data-lg-segment="${x.key}" style="--pct:${x.value}%"></i>`).join(''):`<i style="--pct:${v??0}%"></i>`;
+    const zero=stacked&&v===0?`<i class="lg-history-zero"></i>`:'';
+    const value=!missing&&!dense?`<span class="lg-history-pct" style="--history-value:${v}%">${fmt(v)} %</span>`:'';
+    return `<div class="lg-trend-point${!stacked&&partial?' lg-trend-partial':''}" data-lg-history-point${missing?' data-missing':v===0?' data-zero':''} title="${esc(b.label+' : '+scoreText(b))}">${bars}${zero}${value}</div>`;
    }).join('')}</div>
-   <div class="lg-chart-dates">${labels.map(b=>'<span>'+esc(b.short)+'</span>').join('')}</div></div>
-   <p class="lg-chart-key">${metric==='global'?(period==='week'?'Points acquis · moyenne par jour suivi':'Points acquis / 100'):titles[metric]+' · % de la cible'} · Vide = aucun score · Hachuré = provisoire</p>
+   <div class="lg-chart-dates">${buckets.map((b,i)=>'<span>'+(!dense||i===0||i===buckets.length-1||i%7===0?esc(b.short):'')+'</span>').join('')}</div></div>
+   <p class="lg-chart-key">${stacked?(weekly?'Moyenne quotidienne de la semaine':'Total du jour · chaque pilier peut apporter jusqu’à 25 points sur 100'):titles[metric]+' · % de sa cible'}. Jour vide : aucune donnée. Hachures : provisoire.</p>
    <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li><strong>${esc(b.label)} : ${scoreText(b)}</strong><br>${P.KEYS.map(k=>titles[k]+' '+pillarText(b,k)).join(' · ')}</li>`).join('')}</ul></details>`;
   }
   function ring(value,previous){
@@ -217,10 +221,9 @@
    if(wasOpen&&node.querySelector('details'))node.querySelector('details').open=true;
  }
   function dashboard(){
-   const row=scoredRow(date),d=P.cockpitScore(row),{totals,buckets,regularity:r}=calendar();
+   const row=scoredRow(date),d=P.cockpitScore(row),{totals,buckets}=calendar();
    const hasScore=!loading&&!failed&&d.total!==null;
    const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':'Points acquis';
-   const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
    const prior=previousScores;
    if(!loading&&!failed)previousScores={global:d.total,pillars:Object.fromEntries(P.KEYS.map(k=>[k,d.pillars[k].points]))};
    const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.total:null,prior?.global)}<strong>${hasScore?fmt(d.total):'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
@@ -233,8 +236,8 @@
    ${shortcuts()}
    ${loading||failed?'':actionsOf(row)}
    <section class="lg-history" id="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected">${[['7','7 jours'],['30','30 jours'],['week','Semaine']].map(([key,title])=>`<button type="button" data-lg-period="${key}" aria-pressed="${period===key}">${title}</button>`).join('')}</div></div>
-   ${loading||failed?'':`<section class="lg-regularity" data-lg-regularity><span class="lg-overline">RÉGULARITÉ SOMMEIL · 7 JOURS</span><p><strong>${regularity}</strong><small>${r.tracked}/${r.days} nuits suivies${r.tracked>r.measured?' · cible manquante pour certaines nuits':''}</small></p></section>
-   ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':fmt(totals.total)+' points acquis · '+fmt(totals.average)+' / 100 en moyenne'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}<p class="lg-chart-key">Sans détail par repas, le graphique conserve l’ancien calcul Nutrition.</p>`}</section>`;
+   ${loading||failed?'':`
+   ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':fmt(totals.total)+' points acquis · '+fmt(totals.average)+' / 100 en moyenne'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Les quatre piliers'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}`}</section>`;
   }
   function detail(){
    const a=rows[selected]||{}, past=selected!==date, score=P.cockpitScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
