@@ -74,3 +74,15 @@ test('le rendu fusionne quatre barres, légende et repère sans plafonner les ap
  const noData=chartMarkup(N.chartModel(N.totals([]),{mode:'none'}),{mode:'none'},0);
  assert.ok(!noData.includes('class="pn-chart-bar"'));assert.ok(!noData.includes('class="pn-chart-target"'));assert.match(noData,/non renseigné/);
 });
+
+test('les apports issus de la photo sont identifiés champ par champ',()=>{
+ const date='2026-12-21',id='00000000-0000-0000-0000-000000000001',revision='00000000-0000-0000-0000-000000000002';
+ const input={date,id,name:'Petit déjeuner',type:'Petit déjeuner',source:'label',protein:12,carbs:57,photoRevision:revision,hasPhoto:true,analysis:{state:'ready',revision,keys:['carbs','water']}};
+ const r=N.readMeal(date,id,input);
+ assert.deepEqual(r.analysis.keys,['carbs']);
+ const t=N.totals([r]);
+ assert.equal(t.carbs.estimated,1);
+ assert.equal(t.protein.estimated,0);
+ assert.equal(t.fiber.total,null);
+ assert.equal(N.readMeal(date,id,{...input,photoRevision:id}).analysis,undefined);
+});

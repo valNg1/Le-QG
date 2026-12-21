@@ -143,3 +143,19 @@ body.lg-at-home .member-chip{min-height:44px}
 @keyframes lg-bubble-update{from{width:min(var(--bubble-from),100%,76px);opacity:.65}to{width:min(var(--bubble-size),100%,76px);opacity:1}}
 @media(prefers-reduced-motion:reduce){#lg-cockpit .lg-ring-animated,#lg-cockpit .lg-bubble-animated{animation:none}}
 @media(max-width:350px){#lg-cockpit .lg-title{padding-inline:4px}#lg-cockpit .lg-bubble-name{font-size:11px}#lg-cockpit .lg-bubble-status{font-size:9px}}
+
+/* Sur un petit écran, rendre l’action lisible au-dessus de la barre fixe. */
+@media(max-height:730px){
+ #lg-cockpit .lg-title{margin-block:5px;padding-block:8px 7px}
+ #lg-cockpit .lg-title h2{margin-bottom:2px}
+ #lg-cockpit .lg-quadrant{grid-template-rows:repeat(2,minmax(86px,auto))}
+ #lg-cockpit .lg-tile{grid-template-rows:64px auto auto;padding-block:1px}
+ #lg-cockpit .lg-bubble-stage{height:64px}
+ #lg-cockpit .lg-bubble{max-width:64px}
+ #lg-cockpit .lg-shortcuts button{min-height:44px}
+ #lg-cockpit .lg-shortcuts svg{width:17px;height:17px}
+ #lg-cockpit .lg-shortcuts{margin:5px 0}
+ #lg-cockpit .lg-today-action{margin:5px 0;padding-block:6px}
+}
+#lg-cockpit .lg-entry-progress{margin:6px 0;padding:8px 10px;border-radius:8px;background:#232c34;color:#dfe9e8;font-size:13px}
+#lg-cockpit .lg-entry-progress:empty{display:none}

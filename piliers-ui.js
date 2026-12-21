@@ -12,6 +12,24 @@
  function dateText(d,options){return new Date(d+'T12:00:00').toLocaleDateString('fr-FR',options);}
  const answer=(value,label,key)=>`<label>${label}<select name="${key}"><option value="">Non renseigné</option><option value="yes"${value===true?' selected':''}>Fait</option><option value="no"${value===false?' selected':''}>Non fait</option></select></label>`;
  const bool=v=>v==='yes'?true:v==='no'?false:null;
+ const plannedSession={endurance:'d’endurance',vo2:'de VO₂ max',force:'de renforcement'};
+ const isAnswered=v=>typeof v==='boolean';
+ function progressLabel(kind,score,row){
+  if(kind==='mobility'&&score.status==='partial'){
+   const m=row.mobility||{};
+   if(isAnswered(m.routine))return 'Routine enregistrée : '+(m.routine?'faite':'non faite')+'. Séance '+(plannedSession[m.plan]||'prévue')+' à renseigner pour calculer le score.';
+   if(isAnswered(m.done))return 'Séance enregistrée. Renseigne aussi la routine pour calculer le score.';
+  }
+  if(kind==='mental'&&score.status==='partial'){
+   const m=row.mental||{},n=[m.social,m.emotion,m.cognitive].filter(isAnswered).length;
+   return n===1?'1 réponse sur 3 enregistrée. Les réponses manquantes ne valent pas zéro.':n+' réponses sur 3 enregistrées. Les réponses manquantes ne valent pas zéro.';
+  }
+  if(kind==='sleep'&&score.status==='partial')return 'Sieste enregistrée. Renseigne ou importe ta nuit pour calculer le score.';
+  if(kind==='sleep'&&score.status==='unconfigured'&&score.hasNight)return 'Nuit enregistrée. Définis ta cible de repos pour calculer le score.';
+  if(kind==='nutrition'&&score.status==='partial')return 'Les apports déjà enregistrés restent visibles. Complète seulement ceux que tu connais.';
+  return '';
+ }
+
  function withReadTimeout(promise){
   let timer;
   return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Lecture trop longue')),9000);})]).finally(()=>clearTimeout(timer));
@@ -21,7 +39,7 @@
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let previousScores=null;
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
-  const nutrition=U.createStore(db,documentId,uid,getUid);
+  const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:el.dataset.nutritionAnalysis==='on',serverTimestamp:()=>window.firebase.firestore.FieldValue.serverTimestamp()});
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};
@@ -49,6 +67,8 @@
    if(node)node.innerHTML=sleepSource();
    const s=P.dayScore(scoredRow(selected)).pillars.sleep;
    if(score)score.textContent=scoreLine(s);
+   const progress=el.querySelector('[data-lg-entry-progress]');
+   if(progress)progress.textContent=progressLabel('sleep',s,scoredRow(selected));
   }
   function watchSleep(){
    if(unwatchSleep||!valid())return;
@@ -122,14 +142,14 @@
   }
   function ring(value,previous){
    const changed=previous!==undefined&&previous!==value;
-   return `<svg class="lg-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="lg-ring-track" cx="50" cy="50" r="44"></circle>${value!==null?`<circle class="lg-ring-fill${changed?' lg-ring-animated':''}" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="${value} 100" style="--ring-from:${previous??0};--ring-to:${value}" transform="rotate(-90 50 50)"></circle>`:''}</svg>`;
+   return `<svg class="lg-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="lg-ring-track" cx="50" cy="50" r="44"></circle>${value>0?`<circle class="lg-ring-fill${changed?' lg-ring-animated':''}" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="${value} 100" style="--ring-from:${previous??0};--ring-to:${value}" transform="rotate(-90 50 50)"></circle>`:''}</svg>`;
   }
   const bubbleSize=points=>Math.round(44+32*Math.sqrt((points??0)/25));
-  function quadrant(pillars,gauge,prior){
+  function quadrant(pillars,gauge,prior,row){
    return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${gauge}${P.KEYS.map(k=>{
     const item=pillars[k],hasScore=!loading&&!failed&&item.points!==null,score=hasScore?item.points:null;
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
-    const status=loading||failed?'—':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):states[item.status];
+    const status=loading||failed?'—':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
     return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status">${status}</span></button>`;
    }).join('')}</div>`;
   }
@@ -153,7 +173,7 @@
    const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:null,prior?.global)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
    <div class="lg-hero-text"><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}</div></div>`;
    return `<header class="lg-title"><h2>Performance durable</h2>
-   ${quadrant(d.pillars,gauge,prior)}
+   ${quadrant(d.pillars,gauge,prior,row)}
    <div class="lg-completeness">${!loading&&!failed?`<span>${d.completed} / 4 piliers renseignés</span><strong>${d.completed*25}%</strong>`:''}</div>
    ${!loading&&!failed?`<div class="lg-completeness-track" aria-hidden="true">${P.KEYS.map(k=>`<i class="${k}${d.pillars[k].points!==null?' filled':''}"></i>`).join('')}</div>`:''}
    <p class="lg-score-note">Nutrition : apports cumulés, pas une note de qualité.</p></header>
@@ -165,12 +185,13 @@
   }
   function detail(){
    const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{}, detailScore=loading||failed?'—':scoreLine(score);
+   const progress=loading||failed?'':progressLabel(tab,score,a);
    const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:
     tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Une séance non prévue ne retire pas de points.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
   }
   function render(focus){
    if(!valid())return;
@@ -202,7 +223,7 @@
     const changed=shouldKeep&&(!previous||JSON.stringify(previous.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(previous.reference))!==JSON.stringify(N.parseReference(reference)));
     if(changed)rows[date]={...today(),nutrition:value};
     const node=el.querySelector('#lg-detail-score');
-    if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=scoreLine(s);}
+    if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=scoreLine(s);const p=el.querySelector('[data-lg-entry-progress]');if(p)p.textContent=progressLabel(tab,s,today());}
     if(tab==='home'&&!loading&&(changed||changedCount))render();
     // La sauvegarde du score dérivé ne doit jamais bloquer la lecture des repas.
     if(changed)void dayRef().set({nutrition:value},{merge:true}).catch(()=>{if(valid()&&current===request)message('Repas disponibles ; synchronisation du score indisponible.');});

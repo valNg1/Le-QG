@@ -454,3 +454,26 @@ test("une nuit Santé Connect appartient uniquement au titulaire du compte", asy
   await assertSucceeds(imported(owner).delete());
   assert.deepEqual((await manual(owner).get()).data().sleep,{night:400,nap:20,target:450});
 });
+
+test("job photo : propriétaire et consentement, version atomique ; statut et quotas privés",async ()=>{
+ const owner=testEnv.authenticatedContext("photo-owner").firestore();
+ const other=testEnv.authenticatedContext("photo-other").firestore();
+ const user=db=>db.collection("users").doc("photo-owner");
+ const data=user(owner).collection("data");
+ const date="2026-12-21", id="00000000-0000-0000-0000-000000000001",rev="00000000-0000-0000-0000-000000000002";
+ const job=db=>user(db).collection("nutritionAnalysisRequests").doc(rev);
+ const stamp=require("firebase/compat/app").default||require("firebase/compat/app");
+ const value={date,id,state:"queued",createdAt:stamp.firestore.FieldValue.serverTimestamp()};
+ await assertFails(job(owner).set(value));
+ await assertSucceeds(data.doc("performance-nutrition-analysis-consent").set({provider:"openai",version:1,enabled:true}));
+ await assertFails(job(owner).set(value));
+ const batch=owner.batch();
+ batch.set(data.doc("performance-meal-"+date+"-"+id),{date,id,hasPhoto:true,photoRevision:rev,analysis:{state:"queued",revision:rev}});
+ batch.set(data.doc("performance-photo-"+date+"-"+id),{date,id,revision:rev,jpeg:"fixture"});
+ batch.set(job(owner),value);
+ await assertSucceeds(batch.commit());
+ await assertFails(job(other).get());
+ await assertFails(job(other).set(value));
+ await assertFails(job(owner).update({state:"ready"}));
+ await assertFails(user(owner).collection("nutritionAnalysisQuota").doc(date).set({count:0}));
+});
