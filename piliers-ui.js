@@ -47,7 +47,7 @@
   let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutritionApi=el.dataset.nutritionApi;
-  const analyzePhoto=nutritionApi==='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze'?async input=>{
+  const requestNutrition=nutritionApi==='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze'?async input=>{
    const user=window.firebase.auth().currentUser;
    if(!valid()||user?.uid!==uid)throw Error('Session terminée.');
    const token=await user.getIdToken();
@@ -60,7 +60,10 @@
     return r.json();
    }finally{clearTimeout(timeout);}
   }:undefined;
-  const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:el.dataset.nutritionAnalysis==='on'&&!!analyzePhoto,analyzePhoto,serverTimestamp:()=>window.firebase.firestore.FieldValue.serverTimestamp()});
+  const nutritionEnabled=el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
+  const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:nutritionEnabled,analyzePhoto:requestNutrition,
+   estimateText:nutritionEnabled?(description=>requestNutrition({mode:'text',description,share:true,requestId:crypto.randomUUID()})):undefined,
+   serverTimestamp:()=>window.firebase.firestore.FieldValue.serverTimestamp()});
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};

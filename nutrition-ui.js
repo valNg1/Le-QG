@@ -17,8 +17,8 @@
   if(a.state==='ready'&&a.detail==='standard_portion')return 'Apports estimés pour une portion standard (env. '+fmt(a.portionGrams)+' g) · modifiables';
   return analysisLabels[a.state];
  }
- const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
- function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto}={}){
+ const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation',unknown:'Source non précisée'};
+ function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto,estimateText}={}){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
   const user=()=>{check();return db.collection('users').doc(uid);};
   const data=()=>user().collection('data');
@@ -59,6 +59,7 @@
   }
   return {
    refs,analysisEnabled,canRetry:analysisEnabled&&!!analyzePhoto,
+   estimateText:estimateText&& (async description=>{check();const result=await estimateText(description);check();return result;}),
    async getAnalysisConsent(){
     if(!analysisEnabled)return false;
     return analysisConsent();
@@ -241,9 +242,16 @@
       <div id="pn-preview" hidden></div><p id="pn-photo-state" class="pd-help"></p>
       <button type="button" class="pd-secondary" id="pn-remove-photo" hidden>Retirer la photo</button>
       ${compact?`<p class="pd-help">${store.analysisEnabled?(readOnly?'':'Si l’analyse est désactivée ou incertaine, tu peux saisir les apports à la main.'):'La photo seule ne modifie pas les apports. Renseigne les grammes connus pour alimenter le graphique.'}</p>`:''}
+      ${store.estimateText&&!readOnly?`<details class="pn-references" id="pn-text-estimate">
+       <summary>Estimer sans photo</summary>
+       <label>Aliment et portion<input id="pn-text-description" type="text" maxlength="160" placeholder="Ex. cappuccino, 150 ml, lait entier, sans sucre" autocomplete="off"></label>
+       <p class="pd-help">Seul ce texte est envoyé à OpenAI, sans la photo ni le journal. Les valeurs proposées ne sont ajoutées aux totaux qu’à l’enregistrement.</p>
+       <button type="button" class="pd-secondary" id="pn-text-submit">Envoyer la description et estimer</button>
+       <p class="pd-message" id="pn-text-result" role="status"></p>
+      </details>`:''}
       <p class="pd-help">Photo facultative, conservée dans ton espace privé. Les chiffres ci-dessous correspondent à la portion consommée ; laisse vide si tu ne sais pas.</p>
       <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
-      <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation personnelle</option></select></label>
+      <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation</option></select></label>
       <details class="pn-references" id="pn-name-settings"><summary>Ajouter un nom (facultatif)</summary><label>Nom du repas<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. clémentine ou salade"></label></details>
       <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2"></textarea></label>
       <button type="button" id="pn-save" class="pd-primary">Enregistrer le repas</button><button type="button" id="pn-cancel" class="pd-secondary">Annuler</button>
@@ -319,6 +327,7 @@
    const title=row?.name&&![row.type,N.defaultMealName(row.type)].includes(row.name)?row.name:'';
    $('name').value=title;$('name-settings').open=!!title;$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
    for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
+   if($('text-estimate')){$('text-estimate').open=false;$('text-description').value=title;$('text-result').textContent='';}
    $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
    if(!quickType)$('type').focus();
    return true;
@@ -353,6 +362,28 @@
    finally{if(valid())lock(false);}
   });
   $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
+  $('text-submit')?.addEventListener('click',async()=>{
+   if(!valid()||busy||!loaded)return;
+   const field=$('text-description'),msg=$('text-result'),description=field.value.trim();
+   if(description.length<2||description.length>160){msg.textContent='Décris l’aliment et, si possible, la portion.';field.focus();return;}
+   const draft=Object.fromEntries(N.CHART_KEYS.map(k=>[k,$(k).value]));
+   if(N.CHART_KEYS.every(k=>draft[k]!=='')){msg.textContent='Tous les apports sont déjà renseignés.';return;}
+   lock(true);msg.textContent='Estimation en cours…';
+   try{
+    const result=await store.estimateText(description);if(!valid())return;
+    if(result?.state==='limited'){msg.textContent='Limite quotidienne d’analyses atteinte.';return;}
+    if(result?.state==='uncertain'){msg.textContent=result.detail==='portion_needed'?'Précise la portion ou la composition.':'Aliment non reconnu. Précise la description.';return;}
+    if(result?.state!=='ready')throw Error('analyse');
+    const proposed=Object.entries(N.textSuggestion(draft,result.estimate));
+    if(!proposed.length){msg.textContent='Aucun apport supplémentaire à proposer.';return;}
+    for(const [key,value] of proposed)$(key).value=value;
+    if(N.CHART_KEYS.every(k=>draft[k]==='')&&$('source').value==='unknown')$('source').value='estimate';
+    dirty=true;
+    const standard=result.detail==='standard_portion'&&Number.isFinite(result.portionGrams)&&result.portionGrams>=1&&result.portionGrams<=2000;
+    msg.textContent=standard?'Portion supposée : '+fmt(result.portionGrams)+' g. Vérifie les valeurs, puis enregistre le repas.':'Estimation proposée. Vérifie les valeurs, puis enregistre le repas.';
+   }catch(_){if(valid())msg.textContent='Estimation indisponible. Tu peux toujours saisir les apports à la main.';}
+   finally{if(valid())lock(false);}
+  });
   $('save').addEventListener('click',async()=>{
    if(!valid()||busy||!loaded)return;
    let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
