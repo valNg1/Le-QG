@@ -160,3 +160,17 @@ body.lg-at-home .member-chip{min-height:44px}
 #lg-cockpit .lg-entry-progress{margin:6px 0;padding:8px 10px;border-radius:8px;background:#232c34;color:#dfe9e8;font-size:13px}
 #lg-cockpit .lg-entry-progress:empty{display:none}
 #lg-cockpit .lg-pillar-provisional{display:block;color:var(--lg-accent);line-height:1.15;font-size:inherit}
+
+#lg-cockpit .lg-completeness-track i{height:5px;overflow:hidden}
+#lg-cockpit .lg-completeness-track b{display:block;width:var(--coverage);height:100%;background:var(--lg-accent);border-radius:8px}
+#lg-cockpit .lg-today-action{display:block}
+#lg-cockpit .lg-today-action h3{margin:0 0 2px}
+#lg-cockpit .lg-action-row+.lg-action-row,#lg-cockpit .lg-nutrition-trend{border-top:1px solid #456353;margin-top:7px;padding-top:6px}
+#lg-cockpit .lg-today-action .lg-action-row button{width:100%;margin:0;min-height:44px}
+#lg-cockpit .lg-nutrition-trend ul{margin:4px 0;padding-left:17px;font-size:12px}
+#lg-cockpit .lg-meal-breakdown{margin:8px 0;padding:10px;border:1px solid #425851;border-radius:12px;background:#1a2724;font-size:13px}
+#lg-cockpit .lg-meal-breakdown ul{padding-left:16px}
+#lg-cockpit .lg-meal-breakdown li{margin:8px 0}
+#lg-cockpit .lg-meal-breakdown li span{display:block;margin-left:4px}
+#lg-cockpit .lg-bubble.nutrition strong,#lg-cockpit .nutrition .lg-bubble strong{font-size:clamp(12px,4.2vw,18px)}
+#lg-cockpit .lg-gauge strong{font-size:clamp(23px,7vw,39px)}

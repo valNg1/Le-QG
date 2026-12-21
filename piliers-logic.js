@@ -55,6 +55,83 @@
   if(final.status==='partial'&&earned>0)return {points:points(earned/3),provisional:true};
   return {points:final.points,provisional:false};
  }
+ const mealParts=[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.30],['Collation',.10]];
+ const round=v=>Math.round((v+Number.EPSILON)*100)/100;
+ const sum=v=>v.reduce((a,b)=>a+b,0);
+ const valueOrNull=v=>known(v)?v:null;
+ const relative=(total,target)=>target>0&&known(total)?total/target:null;
+ const bandStatus=(r,key)=>r===null?'unknown':r<.8?'below':r>1.2&&key!=='fiber'?'above':'aligned';
+ function nutritionMealPlan(meals=[],reference){
+  const blocks=new Map(mealParts.map(([type])=>[type,[]]));
+  for(const meal of meals)blocks.get(meal.type)?.push(meal);
+  const slots=mealParts.map(([type,part])=>{
+   const bars=N.chartModel(N.totals(blocks.get(type)),reference).bars;
+   const values=bars.map(({key,label,total,reference:daily})=>{
+    const target=daily===null?null:daily*part;
+    return {key,label,total:valueOrNull(total),target:target===null?null:round(target),status:bandStatus(relative(total,target),key)};
+   });
+   const measures=values.filter(x=>x.target>0&&x.total!==null);
+   const credit=measures.map(x=>{
+    const ratio=relative(x.total,x.target);
+    return x.status==='below'?ratio/.8:x.status==='above'?1.2/ratio:1;
+   });
+   return {type,part,values,points:credit.length?round(sum(credit)*6.25/4):null};
+  });
+  const trends=N.CHART_KEYS.map((key,i)=>{
+   const values=slots.map(x=>x.values[i]).filter(x=>x.target>0&&x.total!==null);
+   const total=values.length?round(sum(values.map(x=>x.total))):null;
+   const target=values.length?round(sum(values.map(x=>x.target))):null;
+   return {key,label:N.FIELDS[key][0],total,target,status:bandStatus(relative(total,target),key)};
+  });
+  const scores=slots.map(x=>x.points).filter(known);
+  return {version:1,logged:slots.filter(x=>x.values.some(v=>v.total!==null)).length,score:scores.length?round(sum(scores)):null,slots,trends};
+ }
+ function cockpitScore(input={}){
+  const final=dayScore(input).pillars, plan=input.nutrition?.mealPlan, m=input.mobility||{};
+  const planned=SESSION_TYPES.includes(m.plan);
+  const tracking={
+   sleep:Number(final.sleep.hasNight),
+   nutrition:cap((plan?.logged??0)/4),
+   mobility:(Number(boolean(m.routine))+Number(planned&&boolean(m.done)))/(planned?2:1),
+   mental:mentalAnswers(input.mental).length/3,
+  };
+  const earnedMobility=mobilityKpi(m);
+  const sessionOnly=planned&&m.done===true&&!boolean(m.routine);
+  const pillars={...final,
+   nutrition:plan?{...final.nutrition,points:valueOrNull(plan.score),status:plan.score===null?(final.nutrition.status==='unconfigured'?'unconfigured':plan.logged?'partial':'missing'):plan.slots?.some(slot=>slot.points===null||slot.values.some(v=>v.total===null))?'partial':'recorded'}:final.nutrition,
+   mobility:{...final.mobility,...earnedMobility,...(sessionOnly?{points:points(.5),provisional:true}:{})},
+   mental:{...final.mental,...mentalKpi(input.mental)},
+  };
+  const scores=KEYS.map(k=>pillars[k].points).filter(known);
+  const total=scores.length?round(sum(scores)):null;
+  return {total,coverage:Math.round(sum(Object.values(tracking))*25),tracking,pillars};
+ }
+ function weekCockpit(days){
+  const measured=days.filter(d=>d.total!==null);
+  const total=measured.length?round(sum(measured.map(d=>d.total))):null;
+  const values=KEYS.map(k=>[k,days.map(d=>d.pillars[k].points).filter(known)]);
+  return {total,possible:measured.length*100,average:measured.length?round(total/measured.length):null,
+   coverage:days.length?Math.round(sum(days.map(d=>d.coverage))/days.length):0,
+   pillars:Object.fromEntries(values.map(([k,v])=>[k,v.length?round(sum(v)):null])),
+   pillarCounts:Object.fromEntries(values.map(([k,v])=>[k,v.length]))};
+ }
+ function remainingActions(input={}){
+  const sleep=sleepScore(input.sleep),m=input.mobility||{},mental=input.mental||{}, out=[];
+  const add=(id,tab,focus,label,hint)=>out.push({id,tab,focus,label,hint});
+  if(!sleep.hasNight)add('sleep','sleep','sleep-source','Renseigner ma nuit','Importe ta nuit via Santé Connect ou saisis-la à la main.');
+  else if(sleep.status==='unconfigured')add('sleep-target','sleep','target','Définir ma cible de repos','Ta nuit est enregistrée. Ajoute ta cible pour la comparer.');
+  if(m.routine!==true)add('routine','mobility','routine',boolean(m.routine)?'Faire ma routine de mobilité':'Prévoir ma routine de mobilité','Une courte routine suffit pour commencer.');
+  const sessions={endurance:'Endurance',vo2:'VO₂ max',force:'Renforcement'};
+  if(!SESSION_TYPES.includes(m.plan))add('session-plan','mobility','plan','Prévoir une séance','Choisis une séance si elle fait partie de ta journée.');
+  else if(m.done!==true)add('session','mobility','done','Séance prévue : '+sessions[m.plan],'Marque-la comme faite quand elle est terminée.');
+  const mentalActions=[
+   ['social','Mental · activité sociale','Un petit geste simple peut faire la différence : envoie un message à un proche.'],
+   ['emotion','Mental · activité émotionnelle','Note une émotion ou un moment qui t’a fait rire.'],
+   ['cognitive','Mental · activité cognitive','Lis quelques pages ou avance sur un projet.'],
+  ];
+  for(const [key,label,hint] of mentalActions)if(mental[key]!==true)add('mental-'+key,'mental',key,label,hint);
+  return out;
+ }
  function dayScore(inputs={}){
   const pillars={sleep:sleepScore(inputs.sleep),nutrition:nutritionScore(inputs.nutrition),mobility:mobilityScore(inputs.mobility),mental:mentalScore(inputs.mental)};
   const values=Object.values(pillars).map(x=>x.points).filter(known);
@@ -96,5 +173,5 @@
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,cockpitScore,weekCockpit,nutritionMealPlan,remainingActions,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });

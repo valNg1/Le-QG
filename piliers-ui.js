@@ -4,7 +4,9 @@
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
  const prefix='piliers-v1-', sleepPrefix='piliers-hc-';
- const scoreLine=s=>s.points===null?states[s.status]:s.points+' / 25 · '+states[s.status];
+ const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+ const fmt=v=>Number.isFinite(v)?numbers.format(v):'—';
+ const scoreLine=s=>s.points===null?states[s.status]:fmt(s.points)+' / 25 · '+(s.provisional||s.status==='partial'?'Provisoire':states[s.status]);
  const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
  const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
  const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
@@ -16,7 +18,6 @@
  const isAnswered=v=>typeof v==='boolean';
  const answeredMental=(m={})=>[m.social,m.emotion,m.cognitive].filter(isAnswered).length;
  const mentalCount=m=>{const n=answeredMental(m);return n+' '+(n===1?'réponse':'réponses')+' sur 3';};
- const pillarKpi=(kind,score,row)=>kind==='mobility'?P.mobilityKpi(row.mobility):kind==='mental'?P.mentalKpi(row.mental):score;
  function progressLabel(kind,score,row){
   if(kind==='mobility'&&score.status==='partial'){
    const m=row.mobility||{};
@@ -103,8 +104,8 @@
   }
   function calendar(){
    const thisWeek=days.filter(d=>d>=activationDays);
-   const score=day=>P.dayScore(scoredRow(day));
-   const totals=P.weekScore(thisWeek.map(score));
+   const score=day=>P.cockpitScore(scoredRow(day));
+   const totals=P.weekCockpit(thisWeek.map(score));
    const recent=days.slice(-7).map(score);
    const weekly=new Map();
    if(period==='week')for(const day of days){
@@ -113,26 +114,26 @@
     if(!weekly.has(week))weekly.set(week,[]);
     weekly.get(week).push(score(day));
    }
-   const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekScore(list),slots:list.length*4})):
+   const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekCockpit(list),slots:list.length*4})):
     days.slice(period==='30'?-30:-7).map(day=>({label:dateText(day,{weekday:'short',day:'numeric',month:'short'}),short:dateText(day,{day:'numeric'}),score:score(day),slots:4}));
    return {totals,buckets,regularity:P.sleepRegularity(recent)};
   }
   function chart(buckets){
    const labels=buckets.length<=7?buckets:buckets.filter((_,i)=>i===0||i===buckets.length-1||i%7===0);
    function point(b){
-    if(metric==='global')return {value:b.score.normalized,partial:b.score.possible<b.slots*25};
+    if(metric==='global')return {value:period==='week'?b.score.average:b.score.total,partial:b.score.coverage<100};
     const weekly=period==='week', item=b.score.pillars[metric], units=weekly?b.score.pillarCounts[metric]:1;
     const points=weekly?item:item.points;
-    return {value:points===null?null:Math.round(points/(25*units)*100),partial:weekly&&units<b.slots/4};
+    return {value:points===null?null:Math.round(points/(25*units)*100),partial:weekly?units<b.slots/4:item.provisional||item.status==='partial'};
    }
    const scoreText=b=>{
     const p=point(b);
-    return p.value===null?'Aucun score':p.value+(metric==='global'?' / 100':' % de la cible')+(p.partial?' provisoire':'');
+    return p.value===null?'Aucun score':fmt(p.value)+(metric==='global'?' / 100 points acquis':' % de la cible')+(p.partial?' provisoire':'');
    };
    const pillarText=(b,k)=>{
     const v=b.score.pillars[k];
-    if(period==='week')return v===null?'—':v+' / '+(25*b.score.pillarCounts[k]);
-    return v.points===null?states[v.status]:v.points+' / 25';
+    if(period==='week')return v===null?'—':fmt(v)+' / '+(25*b.score.pillarCounts[k]);
+    return v.points===null?states[v.status]:fmt(v.points)+' / 25';
    };
    return `<div class="lg-chart-grid" aria-hidden="true"><div class="lg-chart-scale"><span>100</span><span>50</span><span>0</span></div>
    <div class="lg-trend ${metric}">${buckets.map(b=>{
@@ -140,7 +141,7 @@
     return `<div class="lg-trend-point${partial?' lg-trend-partial':''}" data-lg-history-point${missing?' data-missing':v===0?' data-zero':''} title="${esc(b.label+' : '+scoreText(b))}"><i style="--pct:${v??0}%"></i></div>`;
    }).join('')}</div>
    <div class="lg-chart-dates">${labels.map(b=>'<span>'+esc(b.short)+'</span>').join('')}</div></div>
-   <p class="lg-chart-key">${metric==='global'?'Score / 100':titles[metric]+' · % de la cible'} · Vide = aucun score · Hachuré = provisoire</p>
+   <p class="lg-chart-key">${metric==='global'?(period==='week'?'Points acquis · moyenne par jour suivi':'Points acquis / 100'):titles[metric]+' · % de la cible'} · Vide = aucun score · Hachuré = provisoire</p>
    <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li><strong>${esc(b.label)} : ${scoreText(b)}</strong><br>${P.KEYS.map(k=>titles[k]+' '+pillarText(b,k)).join(' · ')}</li>`).join('')}</ul></details>`;
   }
   function ring(value,previous){
@@ -150,12 +151,12 @@
   const bubbleSize=points=>Math.round(44+32*Math.sqrt((points??0)/25));
   function quadrant(pillars,gauge,prior,row){
    return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${gauge}${P.KEYS.map(k=>{
-    const item=pillars[k], display=pillarKpi(k,item,row);
+    const item=pillars[k], display=item;
     const hasScore=!loading&&!failed&&display.points!==null,score=hasScore?display.points:null;
-    const interim=hasScore&&display.provisional===true;
+    const interim=hasScore&&(display.provisional===true||k==='nutrition'&&display.status==='partial');
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
-    const status=loading||failed?'—':interim?(k==='mental'?'Provisoire':'Routine enregistrée'):hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}</span></button>`;
+    const status=loading||failed?'—':interim?(k==='mobility'?(row.mobility?.routine===true?'Routine enregistrée':'Séance enregistrée'):'Provisoire'):hasScore?(k==='nutrition'?'Repas notés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${fmt(score)}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}</span></button>`;
    }).join('')}</div>`;
   }
   const icons={
@@ -168,37 +169,65 @@
    const quick=[['sleep','Nuit','night'],['nutrition','Repas','meal'],['mobility','Mobilité','routine'],['mental','Mental','social']];
    return `<div class="lg-shortcuts" role="group" aria-label="Saisie rapide">${quick.map(([k,label,focus])=>`<button type="button" class="${k}" data-lg-tab="${k}" data-lg-focus="${focus}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>${label}</button>`).join('')}</div>`;
   }
+ function nutritionTrend(input){
+  const n=input.nutrition,plan=n?.mealPlan, relevant=(plan?.trends||[]).filter(v=>v.status!=='unknown');
+  if(n?.progress===null)return {action:{id:'nutrition-reference',tab:'nutrition',focus:'reference',label:'Choisir mes repères nutrition',hint:'Ils permettent de comparer tes repas.'}};
+  if(!relevant.length)return {action:{id:'nutrition-log',tab:'nutrition',focus:'meal',label:'Renseigner mon repas',hint:'Ajoute les apports connus pour voir la tendance.'}};
+  const deviations=relevant.filter(v=>v.status!=='aligned');
+  const suggestions={protein:'Une portion de légumineuses ou d’œufs peut compléter le prochain repas.',carbs:'Si tu veux te rapprocher du repère, pense aux féculents complets au prochain repas.',fat:'Un filet d’huile ou quelques noix peuvent compléter un repas.',fiber:'Pense à des légumes, des fruits ou des légumineuses.'};
+  const below=deviations.find(v=>v.status==='below');
+  return deviations.length?{rows:deviations.map(v=>v.label+' : '+(v.status==='below'?'en dessous':'au-dessus')+' ('+fmt(v.total)+' / '+fmt(v.target)+' g)'),hint:below?suggestions[below.key]:'Ajuste les portions des prochains repas si tu veux te rapprocher de tes repères.'}:{rows:[],hint:'Continue comme ça : les apports mesurés sont dans les repères des repas saisis.'};
+ }
+ function actionsOf(row){
+  const source=P.remainingActions(row), n=nutritionTrend(row), items=n.action?[...source,n.action]:source;
+  return `<section class="lg-today-action" aria-labelledby="lg-actions-title"><h3 id="lg-actions-title" class="lg-overline">Actions du jour</h3>
+   ${items.map(a=>`<div class="lg-action-row ${a.tab}"><button type="button" class="lg-action" data-lg-task="${a.id}" data-lg-tab="${a.tab}" data-lg-focus="${a.focus}">${esc(a.label)} <span aria-hidden="true">→</span></button><p>${esc(a.hint)}</p></div>`).join('')}
+   ${n.rows?`<div class="lg-nutrition-trend" data-lg-nutrition-trend><strong>Nutrition · tendance des repas saisis</strong>${n.rows.length?`<ul>${n.rows.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<p>${esc(n.hint)}</p></div>`:''}</section>`;
+ }
+ function mealBreakdown(plan){
+  if(!plan?.slots)return '';
+  return `<details class="lg-meal-breakdown"><summary>Points par repas · ${fmt(plan.score)} / 25</summary>
+   <p>Jusqu’à 6,25 points par repas. Pleins points près du repère (±20 % ; fibres : minimum 80 %). Un apport inconnu reste non noté.</p>
+   <ul>${plan.slots.map(slot=>`<li><strong>${esc(slot.type)} · ${fmt(slot.points)} / 6,25</strong> <small>(${Math.round(slot.part*100)} % des repères du jour)</small>
+   ${slot.values.map(v=>`<span>${esc(v.label)} : ${fmt(v.total)} / ${fmt(v.target)} g</span>`).join('')}</li>`).join('')}</ul></details>`;
+ }
+ function updateMealPoints(){
+   const node=el.querySelector('[data-lg-meal-points]');
+   if(!node||tab!=='nutrition'||selected!==date||failed)return;
+   const wasOpen=node.querySelector('details')?.open;
+   node.innerHTML=mealBreakdown(today().nutrition?.mealPlan);
+   if(wasOpen&&node.querySelector('details'))node.querySelector('details').open=true;
+ }
   function dashboard(){
-   const row=scoredRow(date),d=P.dayScore(row),{totals,buckets,regularity:r}=calendar(), action=P.nextAction(d,row);
-   const hasScore=!loading&&!failed&&d.normalized!==null;
-   const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':d.completed<4?'Provisoire':'Complet';
+   const row=scoredRow(date),d=P.cockpitScore(row),{totals,buckets,regularity:r}=calendar();
+   const hasScore=!loading&&!failed&&d.total!==null;
+   const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':'Points acquis';
    const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
    const prior=previousScores;
-   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,pillarKpi(k,d.pillars[k],row).points]))};
-   const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:null,prior?.global)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
-   <div class="lg-hero-text"><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}</div></div>`;
+   if(!loading&&!failed)previousScores={global:d.total,pillars:Object.fromEntries(P.KEYS.map(k=>[k,d.pillars[k].points]))};
+   const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.total:null,prior?.global)}<strong>${hasScore?fmt(d.total):'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
+   <div class="lg-hero-text"><p class="lg-status">${mode}</p></div></div>`;
    return `<header class="lg-title"><h2>Performance durable</h2>
    ${quadrant(d.pillars,gauge,prior,row)}
-   <div class="lg-completeness">${!loading&&!failed?`<span>${d.completed} / 4 piliers complets</span><strong>${d.completed*25}%</strong>`:''}</div>
-   ${!loading&&!failed?`<div class="lg-completeness-track" aria-hidden="true">${P.KEYS.map(k=>`<i class="${k}${d.pillars[k].points!==null?' filled':''}"></i>`).join('')}</div>`:''}
-   <p class="lg-score-note">Nutrition : apports cumulés, pas une note de qualité.</p></header>
+   <div class="lg-completeness">${!loading&&!failed?`<span>Progression des saisies</span><strong>${d.coverage} % renseigné</strong>`:''}</div>
+   ${!loading&&!failed?`<div class="lg-completeness-track" role="group" aria-label="Progression des saisies par pilier">${P.KEYS.map(k=>`<i class="${k}"><b style="--coverage:${Math.round(d.tracking[k]*100)}%"></b></i>`).join('')}</div>`:''}
+   <p class="lg-score-note">Nutrition : jusqu’à 6,25 points par repas.</p></header>
    ${shortcuts()}
-   ${loading||failed?'':`<section class="lg-today-action"><div><p class="lg-overline">TON ACTION DU JOUR</p><p>${esc(action.hint)}</p></div><button type="button" class="lg-action" ${action.tab?`data-lg-tab="${action.tab}" data-lg-focus="${action.focus||''}"`:'data-lg-history-link'}>${esc(action.label)} <span aria-hidden="true">→</span></button></section>`}
+   ${loading||failed?'':actionsOf(row)}
    <section class="lg-history" id="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected">${[['7','7 jours'],['30','30 jours'],['week','Semaine']].map(([key,title])=>`<button type="button" data-lg-period="${key}" aria-pressed="${period===key}">${title}</button>`).join('')}</div></div>
    ${loading||failed?'':`<section class="lg-regularity" data-lg-regularity><span class="lg-overline">RÉGULARITÉ SOMMEIL · 7 JOURS</span><p><strong>${regularity}</strong><small>${r.tracked}/${r.days} nuits suivies${r.tracked>r.measured?' · cible manquante pour certaines nuits':''}</small></p></section>
-   ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':totals.total+' / '+totals.possible+' points calculables'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}`}</section>`;
+   ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':fmt(totals.total)+' points acquis · '+fmt(totals.average)+' / 100 en moyenne'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}<p class="lg-chart-key">Sans détail par repas, le graphique conserve l’ancien calcul Nutrition.</p>`}</section>`;
   }
   function detail(){
-   const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
-   const kpi=pillarKpi(tab,score,a);
-   const detailScore=loading||failed?'—':kpi?.provisional?kpi.points+' / 25 · Provisoire':scoreLine(score);
+   const a=rows[selected]||{}, past=selected!==date, score=P.cockpitScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
+   const detailScore=loading||failed?'—':scoreLine(score);
    const progress=loading||failed?'':progressLabel(tab,score,a);
    const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:
     tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Une séance non prévue ne retire pas de points.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?'<div id="home-nutrition-root"></div>':`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
   }
   function render(focus){
    if(!valid())return;
@@ -221,16 +250,17 @@
    try{
     const [meals,reference]=await withReadTimeout(Promise.all([nutrition.list(date),nutrition.getReference()]));
     if(!valid()||current!==request)return;
-    const value={progress:P.nutritionProgress(N.totals(meals),reference),reference};
+    const value={progress:P.nutritionProgress(N.totals(meals),reference),reference,mealPlan:P.nutritionMealPlan(meals,reference)};
     const hasInput=meals.some(row=>N.CHART_KEYS.some(k=>typeof row[k]==='number'));
     const previous=today().nutrition;
     const changedCount=nutritionCount!==meals.length;
     nutritionCount=meals.length;
     const shouldKeep=persist||hasInput||previous;
-    const changed=shouldKeep&&(!previous||JSON.stringify(previous.progress)!==JSON.stringify(value.progress)||JSON.stringify(N.parseReference(previous.reference))!==JSON.stringify(N.parseReference(reference)));
+    const changed=shouldKeep&&(!previous||JSON.stringify(previous.progress)!==JSON.stringify(value.progress)||JSON.stringify(previous.mealPlan)!==JSON.stringify(value.mealPlan)||JSON.stringify(N.parseReference(previous.reference))!==JSON.stringify(N.parseReference(reference)));
     if(changed)rows[date]={...today(),nutrition:value};
+    if(changed&&!loading)updateMealPoints();
     const node=el.querySelector('#lg-detail-score');
-    if(node&&tab==='nutrition'&&selected===date){const s=P.dayScore(today()).pillars.nutrition;node.textContent=scoreLine(s);const p=el.querySelector('[data-lg-entry-progress]');if(p)p.textContent=progressLabel(tab,s,today());}
+    if(node&&tab==='nutrition'&&selected===date){const s=P.cockpitScore(today()).pillars.nutrition;node.textContent=scoreLine(s);const p=el.querySelector('[data-lg-entry-progress]');if(p)p.textContent=progressLabel(tab,s,today());}
     if(tab==='home'&&!loading&&(changed||changedCount))render();
     // La sauvegarde du score dérivé ne doit jamais bloquer la lecture des repas.
     if(changed)void dayRef().set({nutrition:value},{merge:true}).catch(()=>{if(valid()&&current===request)message('Repas disponibles ; synchronisation du score indisponible.');});
@@ -258,10 +288,10 @@
    finally{
     loading=false;
     if(valid()&&tab==='nutrition'&&view){
-     const score=P.dayScore(rows[selected]).pillars.nutrition;
+     const score=P.cockpitScore(rows[selected]).pillars.nutrition;
      const node=el.querySelector('#lg-detail-score');
      if(node)node.textContent=failed?'Score indisponible':scoreLine(score);
-     if(error)message(error);
+     updateMealPoints();if(error)message(error);
     }else render();
    }
   }
@@ -292,7 +322,7 @@
     const focus=t.dataset.lgFocus;
     tab=t.dataset.lgTab;selected=date;error='';dirty=false;render(focus);
     if(tab==='home')queueNutritionRefresh();
-    const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',target:'[name="target"]',routine:'[name="routine"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
+    const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',target:'[name="target"]',routine:'[name="routine"]',plan:'[name="plan"]',done:'[name="done"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
     const node=jump&&el.querySelector(jump);
     if(node){node.scrollIntoView({block:'center'});node.focus({preventScroll:true});}
     else {el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});el.scrollIntoView({block:'start'});}
