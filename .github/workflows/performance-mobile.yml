@@ -1,0 +1,37 @@
+name: Performance durable — tests mobiles
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "piliers*.js"
+      - "piliers.css"
+      - "nutrition*.js"
+      - "tests/**"
+      - ".github/workflows/performance-mobile.yml"
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tests de logique
+        run: npm test
+      - name: Installer Playwright
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Recette mobile (données simulées)
+        run: node --test tests/nutrition-home.browser.cjs
+        env:
+          LG_V2_SCREENSHOT: /tmp/performance-mobile.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-mobile
+          path: /tmp/performance-mobile.png
+          if-no-files-found: ignore
