@@ -4,8 +4,10 @@
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
  const prefix='piliers-v1-', sleepPrefix='piliers-hc-';
- const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+ const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
+ const gramNumbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
  const fmt=v=>Number.isFinite(v)?numbers.format(v):'—';
+ const grams=v=>Number.isFinite(v)?gramNumbers.format(v):'—';
  const scoreLine=s=>s.points===null?states[s.status]:fmt(s.points)+' / 25 · '+(s.provisional||s.status==='partial'?'Provisoire':states[s.status]);
  const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
  const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
@@ -176,7 +178,7 @@
   const deviations=relevant.filter(v=>v.status!=='aligned');
   const suggestions={protein:'Une portion de légumineuses ou d’œufs peut compléter le prochain repas.',carbs:'Si tu veux te rapprocher du repère, pense aux féculents complets au prochain repas.',fat:'Un filet d’huile ou quelques noix peuvent compléter un repas.',fiber:'Pense à des légumes, des fruits ou des légumineuses.'};
   const below=deviations.find(v=>v.status==='below');
-  return deviations.length?{rows:deviations.map(v=>v.label+' : '+(v.status==='below'?'en dessous':'au-dessus')+' ('+fmt(v.total)+' / '+fmt(v.target)+' g)'),hint:below?suggestions[below.key]:'Ajuste les portions des prochains repas si tu veux te rapprocher de tes repères.'}:{rows:[],hint:'Continue comme ça : les apports mesurés sont dans les repères des repas saisis.'};
+  return deviations.length?{rows:deviations.map(v=>v.label+' : '+(v.status==='below'?'en dessous':'au-dessus')+' ('+grams(v.total)+' / '+grams(v.target)+' g)'),hint:below?suggestions[below.key]:'Ajuste les portions des prochains repas si tu veux te rapprocher de tes repères.'}:{rows:[],hint:'Continue comme ça : les apports mesurés sont dans les repères des repas saisis.'};
  }
  function actionsOf(row){
   const source=P.remainingActions(row), n=nutritionTrend(row), items=n.action?[...source,n.action]:source;
@@ -189,7 +191,7 @@
   return `<details class="lg-meal-breakdown"><summary>Points par repas · ${fmt(plan.score)} / 25</summary>
    <p>Jusqu’à 6,25 points par repas. Pleins points près du repère (±20 % ; fibres : minimum 80 %). Un apport inconnu reste non noté.</p>
    <ul>${plan.slots.map(slot=>`<li><strong>${esc(slot.type)} · ${fmt(slot.points)} / 6,25</strong> <small>(${Math.round(slot.part*100)} % des repères du jour)</small>
-   ${slot.values.map(v=>`<span>${esc(v.label)} : ${fmt(v.total)} / ${fmt(v.target)} g</span>`).join('')}</li>`).join('')}</ul></details>`;
+   ${slot.values.map(v=>`<span>${esc(v.label)} : ${grams(v.total)} / ${grams(v.target)} g</span>`).join('')}</li>`).join('')}</ul></details>`;
  }
  function updateMealPoints(){
    const node=el.querySelector('[data-lg-meal-points]');

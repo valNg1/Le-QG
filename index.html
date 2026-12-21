@@ -28,7 +28,7 @@
 <script src="performance-ui.js?v=3.3.88"></script>
 <link rel="stylesheet" href="performance.css?v=3.3.88">
 <script src="piliers-logic.js?v=3.4.3"></script>
-<script src="piliers-ui.js?v=3.4.3"></script>
+<script src="piliers-ui.js?v=3.4.4"></script>
 <link rel="stylesheet" href="piliers.css?v=3.4.3">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
@@ -531,14 +531,14 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div class="ob-card" style="text-align:center;">
     <div style="font-size:48px;margin-bottom:12px;">🏠</div>
     <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">Le Général</div>
-    <div style="font-size:15px;color:var(--muted);margin-bottom:24px;line-height:1.6;" id="invite-sub">Votre aide au quotidien — météo, agenda, dîner du soir et bien plus.</div>
+    <div style="font-size:15px;color:var(--muted);margin-bottom:24px;line-height:1.6;" id="invite-sub">Pilote tes habitudes. Déploie tout ton potentiel.</div>
     <button class="ob-btn" id="invite-join-btn">Rejoindre →</button>
   </div>
 </div>
 
 <div class="ob" id="ob-step1">
   <div class="ob-logo">Le Général</div>
-  <div class="ob-sub">Votre aide au quotidien</div>
+  <div class="ob-sub">Pilote tes habitudes. Déploie tout ton potentiel.</div>
   <div class="ob-card">
     <label class="ob-label">Ton prénom</label>
     <input class="ob-input" id="ob-name" placeholder="Ex: Diego" maxlength="18" type="text">
@@ -5698,7 +5698,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.3";
+const APP_VERSION = "3.4.4";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
