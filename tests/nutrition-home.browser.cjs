@@ -118,9 +118,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const dietCard=page.locator('.lg-tile.nutrition');
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
- await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+ await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
  assert.match(await dietCard.innerText(),/7\/25/);
  const quadrant=page.getByRole('group',{name:'Quadrant des quatre piliers'});
+ assert.equal(await quadrant.locator('.lg-gauge').count(),1);
+ await page.getByText('Nutrition : apports cumulés, pas une note de qualité.').waitFor();
+ assert.equal(await shortcuts.locator('svg').count(),4);
+ await quadrant.locator(".lg-tile.nutrition .lg-bubble").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
  const geometry=await quadrant.locator('.lg-tile').evaluateAll(nodes=>nodes.map(el=>{
   const r=el.getBoundingClientRect(),bubble=el.querySelector('.lg-bubble');
   return {x:r.x,y:r.y,w:bubble.getBoundingClientRect().width,style:getComputedStyle(bubble).borderTopStyle};
@@ -136,12 +140,12 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await quadrant.getByRole('button',{name:/Sommeil.*Non renseigné/}).click();
  await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+ await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
 
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('none',false);window.dispatchEvent(new Event('pageshow'));});
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('workshop',false);window.dispatchEvent(new Event('focus'));});
- await dietCard.getByText('Déclaré',{exact:true}).waitFor();
+ await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
 
  await page.getByRole('button',{name:'30 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),30);
@@ -235,6 +239,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.getByText('3 / 4 piliers renseignés',{exact:true}).count(),1);
  assert.match(await page.locator('[data-lg-regularity]').innerText(),/2\/7 nuits suivies/);
  assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ for(const width of [320,360,412,430]){
+  await page.setViewportSize({width,height:844});
+  assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'no cockpit overflow at '+width);
+  const boxes=await page.locator('.lg-quadrant .lg-tile,.lg-gauge').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
+  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+   const a=boxes[i],b=boxes[j];
+   assert.ok(a.right<=b.x||b.right<=a.x||a.bottom<=b.y||b.bottom<=a.y,'no overlapping controls at '+width);
+  }
+ }
+ await page.setViewportSize({width:390,height:844});
  if(process.env.LG_V2_SCREENSHOT){
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:process.env.LG_V2_SCREENSHOT,fullPage:true});

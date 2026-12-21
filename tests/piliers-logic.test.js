@@ -99,3 +99,13 @@ test('un vrai 0 est mesuré ; la prochaine action privilégie la nuit manquante'
  const all=P.dayScore({sleep:{night:480,target:450},nutrition:{progress:[100,100,100,100]},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:true}});
  assert.equal(P.nextAction(all).id,'history');
 });
+
+test('les apports en cours de journée ne deviennent pas une contre-performance',()=>{
+ const inputs={sleep:{night:480,target:480},nutrition:{progress:[12,20,16,16]},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:true}};
+ const score=P.dayScore(inputs);
+ assert.equal(score.pillars.nutrition.points,4);
+ assert.equal(score.normalized,79);
+ assert.equal(P.nextAction(score,inputs).id,'history');
+ const withRoutine={...inputs,mobility:{routine:false}};
+ assert.equal(P.nextAction(P.dayScore(withRoutine),withRoutine).id,'mobility-practice');
+});

@@ -2,7 +2,6 @@
 (function(root,P,N,U,H){
  'use strict';
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
- const labels={sleep:'Nuit et sieste',nutrition:'Apports du jour',mobility:'Routine et séances',mental:'Social · émotionnel · cognitif'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
  const prefix='piliers-v1-', sleepPrefix='piliers-hc-';
  const scoreLine=s=>s.points===null?states[s.status]:s.points+' / 25 · '+states[s.status];
@@ -20,6 +19,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
+  let previousScores=null;
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutrition=U.createStore(db,documentId,uid,getUid);
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
@@ -120,32 +120,45 @@
    <p class="lg-chart-key">${metric==='global'?'Score / 100':titles[metric]+' · % de la cible'} · Vide = aucun score · Hachuré = provisoire</p>
    <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li><strong>${esc(b.label)} : ${scoreText(b)}</strong><br>${P.KEYS.map(k=>titles[k]+' '+pillarText(b,k)).join(' · ')}</li>`).join('')}</ul></details>`;
   }
-  function ring(value){
-   return `<svg class="lg-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="lg-ring-track" cx="50" cy="50" r="44"></circle>${value>0?`<circle class="lg-ring-fill" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="${value} 100" transform="rotate(-90 50 50)"></circle>`:''}</svg>`;
+  function ring(value,previous){
+   const changed=previous!==undefined&&previous!==value;
+   return `<svg class="lg-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="lg-ring-track" cx="50" cy="50" r="44"></circle>${value!==null?`<circle class="lg-ring-fill${changed?' lg-ring-animated':''}" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="${value} 100" style="--ring-from:${previous??0};--ring-to:${value}" transform="rotate(-90 50 50)"></circle>`:''}</svg>`;
   }
-  function quadrant(pillars){
-   return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${P.KEYS.map(k=>{
-    const item=pillars[k],hasScore=!loading&&!failed&&item.points!==null;
-    const size=Math.round(48+46*Math.sqrt(hasScore?item.points/25:0));
-    const status=loading||failed?'—':states[item.status];
-    const hint=k==='nutrition'&&nutritionCount?nutritionCount+' saisie'+(nutritionCount>1?'s':'')+' du jour':labels[k];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px"><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-stage"><span class="lg-bubble">${hasScore?ring(item.points*4)+`<strong>${item.points}<small>/25</small></strong>`:'<span aria-hidden="true">—</span>'}</span></span><b class="lg-bubble-status">${status}</b><span class="lg-bubble-hint">${hint}</span></button>`;
+  const bubbleSize=points=>Math.round(44+32*Math.sqrt((points??0)/25));
+  function quadrant(pillars,gauge,prior){
+   return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${gauge}${P.KEYS.map(k=>{
+    const item=pillars[k],hasScore=!loading&&!failed&&item.points!==null,score=hasScore?item.points:null;
+    const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
+    const status=loading||failed?'—':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):states[item.status];
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status">${status}</span></button>`;
    }).join('')}</div>`;
   }
+  const icons={
+   sleep:'<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
+   nutrition:'<path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10H2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/>',
+   mobility:'<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+   mental:'<path d="M12 5a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 8 3m0-13a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-8 3V5m-6 7 3 2m9-2-3 2"/>'
+  };
   function shortcuts(){
    const quick=[['sleep','Nuit','night'],['nutrition','Repas','meal'],['mobility','Mobilité','routine'],['mental','Mental','social']];
-   return `<div class="lg-shortcuts" role="group" aria-label="Saisie rapide">${quick.map(([k,label,focus])=>`<button type="button" class="${k}" data-lg-tab="${k}" data-lg-focus="${focus}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>`;
+   return `<div class="lg-shortcuts" role="group" aria-label="Saisie rapide">${quick.map(([k,label,focus])=>`<button type="button" class="${k}" data-lg-tab="${k}" data-lg-focus="${focus}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>${label}</button>`).join('')}</div>`;
   }
   function dashboard(){
    const row=scoredRow(date),d=P.dayScore(row),{totals,buckets,regularity:r}=calendar(), action=P.nextAction(d,row);
    const hasScore=!loading&&!failed&&d.normalized!==null;
    const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':d.completed<4?'Provisoire':'Complet';
    const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
-   return `<header class="lg-title"><p>MON POINT DU JOUR</p><h2>Performance durable</h2>
-   <div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:0)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
-   <div class="lg-hero-text"><span class="lg-overline">AUJOURD’HUI</span><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}${!loading&&!failed?`<p>${d.completed} / 4 piliers renseignés</p>`:''}</div></div></header>
-   ${loading||failed?'':`<section class="lg-today-action"><div><p class="lg-overline">À FAIRE AUJOURD’HUI</p><p>${esc(action.hint)}</p></div><button type="button" class="lg-action" ${action.tab?`data-lg-tab="${action.tab}" data-lg-focus="${action.focus||''}"`:'data-lg-history-link'}>${esc(action.label)}</button></section>`}
-   ${shortcuts()} ${quadrant(d.pillars)}
+   const prior=previousScores;
+   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,d.pillars[k].points]))};
+   const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:null,prior?.global)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
+   <div class="lg-hero-text"><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}</div></div>`;
+   return `<header class="lg-title"><h2>Performance durable</h2>
+   ${quadrant(d.pillars,gauge,prior)}
+   <div class="lg-completeness">${!loading&&!failed?`<span>${d.completed} / 4 piliers renseignés</span><strong>${d.completed*25}%</strong>`:''}</div>
+   ${!loading&&!failed?`<div class="lg-completeness-track" aria-hidden="true">${P.KEYS.map(k=>`<i class="${k}${d.pillars[k].points!==null?' filled':''}"></i>`).join('')}</div>`:''}
+   <p class="lg-score-note">Nutrition : apports cumulés, pas une note de qualité.</p></header>
+   ${shortcuts()}
+   ${loading||failed?'':`<section class="lg-today-action"><div><p class="lg-overline">TON ACTION DU JOUR</p><p>${esc(action.hint)}</p></div><button type="button" class="lg-action" ${action.tab?`data-lg-tab="${action.tab}" data-lg-focus="${action.focus||''}"`:'data-lg-history-link'}>${esc(action.label)} <span aria-hidden="true">→</span></button></section>`}
    <section class="lg-history" id="lg-history"><div class="lg-row"><h3>Évolution</h3><div class="lg-selected">${[['7','7 jours'],['30','30 jours'],['week','Semaine']].map(([key,title])=>`<button type="button" data-lg-period="${key}" aria-pressed="${period===key}">${title}</button>`).join('')}</div></div>
    ${loading||failed?'':`<section class="lg-regularity" data-lg-regularity><span class="lg-overline">RÉGULARITÉ SOMMEIL · 7 JOURS</span><p><strong>${regularity}</strong><small>${r.tracked}/${r.days} nuits suivies${r.tracked>r.measured?' · cible manquante pour certaines nuits':''}</small></p></section>
    ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':totals.total+' / '+totals.possible+' points calculables'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}`}</section>`;
