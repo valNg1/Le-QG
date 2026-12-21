@@ -57,13 +57,16 @@ test('invitation commune sur mobile : inscription, confirmation, espace vide et 
   const firestore=Object.assign(()=>database,{FieldPath:{documentId:()=> '__name__'},FieldValue:{serverTimestamp:()=>null,arrayUnion:()=>null}});
   window.firebase={initializeApp(){},auth:()=>auth,firestore};
  },code);
- await page.goto(origin+'/#beta='+code);
- await page.getByText('Crée ton espace personnel pour tester Le Général').waitFor();
+ await page.goto(origin+'/#invitation='+code);
+ await page.getByText('Crée ton espace personnel dans Le Général').waitFor();
  assert.equal(new URL(page.url()).hash,'');
+ assert.doesNotMatch(await page.locator('#login-screen').innerText(),/foyer|groupe|bêta/i);
  await page.getByPlaceholder('Email',{exact:true}).fill('ami@example.com');
  await page.getByPlaceholder('Mot de passe',{exact:true}).fill('test-pass-123');
  await page.getByRole('button',{name:'Créer mon compte',exact:true}).click();
  await page.getByText('Confirme ton adresse e-mail pour ouvrir ton espace personnel.').waitFor();
+ await page.getByRole('heading',{name:'Bienvenue dans Le Général',exact:true}).waitFor();
+ assert.equal(await page.locator('#join-household-form, #groupe-panel, #ob-step2').count(),0);
  await page.getByRole('button',{name:'Envoyer le lien de confirmation'}).click();
  await page.getByText(/E-mail envoyé/).waitFor();
  await page.getByRole('button',{name:'J’ai confirmé mon adresse'}).click();

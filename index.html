@@ -20,7 +20,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="auth-logic.js?v=3.4.14"></script>
+<script src="auth-logic.js?v=3.4.15"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
 <script src="nutrition-logic.js?v=3.4.13"></script>
@@ -451,7 +451,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 <div id="suspended-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:5000;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;">
   <div style="font-size:56px;margin-bottom:20px;">🔒</div>
   <div style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:12px;">Accès temporairement indisponible</div>
-  <div style="font-size:15px;color:var(--muted);line-height:1.6;max-width:320px;margin-bottom:24px;">L'accès à ce groupe est actuellement suspendu. Contacte l'administrateur pour réactiver ton accès.</div>
+  <div style="font-size:15px;color:var(--muted);line-height:1.6;max-width:320px;margin-bottom:24px;">Ton accès au Général est actuellement suspendu. Contacte l’administrateur pour le réactiver.</div>
   <a id="suspended-contact" href="#" style="background:var(--yellow);color:#1A1916;text-decoration:none;border-radius:20px;padding:12px 24px;font-family:var(--font);font-size:14px;font-weight:700;">Contacter l'administrateur</a>
 </div>
 
@@ -463,7 +463,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
     <span style="font-family:var(--serif);font-size:26px;font-weight:700;color:#F7C104;">QG</span>
   </div>
   <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:4px;">Le Général</div>
-  <div id="login-subtitle" style="font-size:13px;color:var(--muted);margin-bottom:28px;">Connecte-toi pour accéder à tes foyers</div>
+  <div id="login-subtitle" style="font-size:13px;color:var(--muted);margin-bottom:28px;">Connecte-toi à ton espace personnel</div>
   <form id="login-form" style="width:100%;max-width:320px;" autocomplete="on">
     <div id="login-fields-slot"></div>
     <div id="login-error" style="display:none;color:var(--red);font-size:13px;margin-bottom:12px;text-align:center;"></div>
@@ -474,45 +474,26 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   </form>
 </div>
 
-<!-- Le compte bêta ne rejoint aucun foyer. -->
+<!-- Activation de l’invitation au Général V2. -->
 <div id="beta-access-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;overflow:auto;">
-  <h2>Bienvenue dans la bêta du Général</h2>
+  <h2>Bienvenue dans Le Général</h2>
   <p id="beta-access-status" role="status" style="max-width:320px;margin:12px 0 20px;"></p>
   <button type="button" class="pd-primary" id="beta-send-email" hidden>Envoyer le lien de confirmation</button>
   <button type="button" class="pd-secondary" id="beta-recheck" hidden>J’ai confirmé mon adresse</button>
   <button type="button" class="pd-secondary" id="beta-logout">Se déconnecter</button>
 </div>
 
-<!-- ÉCRAN REJOINDRE UN FOYER (connecté, mais aucune adhésion active) -->
-<div id="join-household-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;">
-  <div style="font-size:44px;margin-bottom:16px;">🏠</div>
-  <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">Rejoins un foyer</div>
-  <div style="font-size:14px;color:var(--muted);line-height:1.5;max-width:300px;margin-bottom:24px;">Demande le code à 6 caractères à un membre déjà présent dans le foyer. Un admin devra approuver ta demande.</div>
-  <form id="join-household-form" style="width:100%;max-width:280px;">
-    <input id="join-household-name" type="text" maxlength="30" placeholder="Ton prénom" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;font-family:var(--font);font-size:16px;text-align:center;color:var(--text);margin-bottom:10px;">
-    <input id="join-household-code" type="text" maxlength="6" placeholder="Ex: 8W5D2B" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;font-family:var(--font);font-size:16px;letter-spacing:.1em;text-align:center;text-transform:uppercase;color:var(--text);margin-bottom:10px;">
-    <div id="join-household-error" style="display:none;color:var(--red);font-size:13px;margin-bottom:12px;"></div>
-    <button id="join-household-submit-btn" type="submit" style="width:100%;background:var(--yellow);color:#1A1916;border:none;border-radius:var(--r-sm);padding:14px;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;">Envoyer la demande</button>
-  </form>
-  <button id="join-household-logout-btn" style="background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;cursor:pointer;padding:16px 0 0;">Se déconnecter</button>
+<!-- L’inscription à un espace personnel se fait sur invitation. -->
+<div id="invite-required-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
+  <h2>Invitation requise</h2>
+  <p style="max-width:320px;margin:12px 0 20px;">Ouvre le lien reçu pour activer ton accès au Général. Si tu n’en as pas, demande une invitation.</p>
+  <button type="button" class="pd-secondary" id="invite-required-logout">Se déconnecter</button>
 </div>
 
-<!-- ÉCRAN DEMANDE EN ATTENTE (une demande "pending" existe, aucune adhésion active) -->
-<div id="pending-approval-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;">
-  <div style="font-size:44px;margin-bottom:16px;">⏳</div>
-  <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">Demande en attente</div>
-  <div id="pending-approval-detail" style="font-size:14px;color:var(--muted);line-height:1.5;max-width:300px;margin-bottom:24px;">Un admin du foyer doit approuver ta demande avant que tu puisses accéder à l'app.</div>
-  <button id="pending-approval-logout-btn" style="background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;cursor:pointer;">Se déconnecter</button>
-</div>
-
-<!-- ÉCRAN ERREUR DE CONNEXION (lecture Firestore impossible — réseau faible, etc.) -->
-<!-- Distinct de "join-household-screen" : ne jamais présenter une simple erreur -->
-<!-- réseau comme "tu n'as aucun foyer", ça inquiète inutilement et pourrait -->
-<!-- pousser à renvoyer une demande d'adhésion en double. -->
 <div id="connection-error-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;">
   <div style="font-size:44px;margin-bottom:16px;">📶</div>
   <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">Connexion impossible</div>
-  <div style="font-size:14px;color:var(--muted);line-height:1.5;max-width:300px;margin-bottom:24px;">Impossible de vérifier ton accès pour le moment — vérifie ta connexion internet et réessaie. Tes foyers restent intacts, rien n'a été perdu.</div>
+  <div style="font-size:14px;color:var(--muted);line-height:1.5;max-width:300px;margin-bottom:24px;">Impossible de vérifier ton accès pour le moment — vérifie ta connexion internet et réessaie. Aucune donnée n’a été modifiée.</div>
   <button id="connection-error-retry-btn" style="width:100%;max-width:280px;background:var(--yellow);color:#1A1916;border:none;border-radius:var(--r-sm);padding:14px;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;margin-bottom:12px;">Réessayer</button>
   <button id="connection-error-logout-btn" style="background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;cursor:pointer;">Se déconnecter</button>
 </div>
@@ -534,18 +515,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 
 
 <!-- ═══ ONBOARDING ═══ -->
-<!-- ═══ ÉCRAN D'INVITATION ═══ -->
-<div class="ob hidden" id="ob-invite">
-  <div class="ob-logo">👋</div>
-  <div class="ob-sub" id="invite-msg">Tu as reçu une invitation</div>
-  <div class="ob-card" style="text-align:center;">
-    <div style="font-size:48px;margin-bottom:12px;">🏠</div>
-    <div style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">Le Général</div>
-    <div style="font-size:15px;color:var(--muted);margin-bottom:24px;line-height:1.6;" id="invite-sub">Pilote tes habitudes. Déploie tout ton potentiel.</div>
-    <button class="ob-btn" id="invite-join-btn">Rejoindre →</button>
-  </div>
-</div>
-
 <div class="ob" id="ob-step1">
   <div class="ob-logo">Le Général</div>
   <div class="ob-sub">Pilote tes habitudes. Déploie tout ton potentiel.</div>
@@ -567,36 +536,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
     </div>
     <button class="ob-btn" id="ob-next-btn" onclick="obNext()">Continuer →</button>
     <div id="ob-err" style="color:var(--red);font-size:12px;margin-top:8px;min-height:16px;"></div>
-  </div>
-</div>
-
-<div class="ob hidden" id="ob-step2">
-  <div class="ob-logo">Le Général</div>
-  <div class="ob-sub">Rejoins ou crée un groupe</div>
-  <div class="ob-card">
-    <div class="ob-step">Étape 2 sur 2</div>
-    <label class="ob-label">Code d'invitation reçu ?</label>
-    <div style="display:flex;gap:8px;margin-bottom:8px;">
-      <input class="ob-input" id="ob-code" placeholder="Ex: FAM-X7K" maxlength="10" style="margin-bottom:0;text-transform:uppercase;font-weight:700;letter-spacing:.08em;color:var(--yellow);" type="text">
-      <button class="ob-btn" id="ob-join-btn" style="width:auto;padding:0 20px;white-space:nowrap;">Rejoindre</button>
-    </div>
-    <div class="ob-or">— ou —</div>
-    <label class="ob-label">Créer un nouveau groupe</label>
-    <input class="ob-input" id="ob-group-name" placeholder="Ex: Famille, Potes..." type="text">
-    <button class="ob-btn" id="ob-create-btn">Créer mon groupe</button>
-    <div id="ob-err2" style="color:var(--red);font-size:12px;margin-top:8px;min-height:16px;"></div>
-    <div style="text-align:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
-      <button id="ob-solo-btn" style="background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">Passer cette étape — utiliser en solo</button>
-    </div>
-  </div>
-</div>
-
-<div class="ob hidden" id="ob-step3">
-  <div class="ob-logo">👋</div>
-  <div class="ob-sub" id="ob-welcome-name"></div>
-  <div class="ob-card">
-    <div id="ob-invite-content"></div>
-    <button class="ob-btn" id="ob-finish-btn">Accéder au Général</button>
   </div>
 </div>
 
@@ -740,17 +679,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 <!-- ═══ VIEW GROUPE ═══ -->
 <!-- ═══ VIEW MON QG (perso) ═══ -->
 <div id="view-perso" class="view">
-  <p class="sec" style="margin-top:8px;">Mon groupe</p>
-  <div id="groupe-panel"></div>
-  <details style="margin-bottom:16px;">
-    <summary style="font-size:12px;color:var(--muted);cursor:pointer;padding:4px 0;">Comment ça marche ?</summary>
-    <div style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:16px;font-size:13px;color:var(--text);line-height:1.9;margin-top:8px;">
-      1️⃣ <strong>Crée un groupe</strong> lors de ton inscription<br>
-      2️⃣ <strong>Partage le lien</strong> à tes proches<br>
-      3️⃣ Ils rejoignent et <strong>apparaissent ce soir</strong><br>
-      4️⃣ Agenda, dîner, mur sont <strong>partagés en live</strong>
-    </div>
-  </details>
   <p class="sec">Mes widgets</p>
   <p style="font-size:12px;color:var(--muted);margin-bottom:14px;">Choisis ce que tu veux voir sur ton accueil</p>
   <div class="widget-list" id="widget-list"></div>
@@ -780,29 +708,6 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <button id="reset-app-btn" style="width:100%;background:rgba(232,56,79,.08);border:1px solid rgba(232,56,79,.25);color:var(--red);border-radius:var(--r-sm);padding:12px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:4px;">🗑 Réinitialiser l'application</button>
 <p style="font-size:11px;color:var(--muted2);text-align:center;margin-bottom:8px;">Efface toutes les données locales de cet appareil (profil, tâches, réglages)</p>
 <button id="save-perso-btn" style="width:100%;background:var(--yellow);color:#1A1916;border:none;border-radius:var(--r-sm);padding:13px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-top:16px;">💾 Enregistrer</button>
-
-  <!-- ═══ ESPACE ADMIN (Val uniquement) ═══ -->
-  <div id="admin-section" style="margin-top:28px;">
-    <button id="admin-unlock-btn" style="width:100%;background:none;border:1px solid var(--border2);color:var(--muted2);border-radius:var(--r-sm);padding:10px;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;">🔐 Espace administrateur</button>
-    <div id="admin-panel" style="display:none;margin-top:12px;">
-      <div style="background:var(--surface);border-radius:var(--r);border:1px solid rgba(201,168,76,.3);padding:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-          <div style="font-size:14px;font-weight:800;color:var(--gold);">👑 Administration</div>
-          <button id="admin-refresh-btn" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;">🔄</button>
-        </div>
-        <div id="admin-stats" style="display:flex;gap:8px;margin-bottom:14px;"></div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;">Groupes inscrits</div>
-        <div id="admin-groups-list"><div style="color:var(--muted);font-size:13px;padding:10px 0;">Chargement...</div></div>
-      </div>
-      <div style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:14px;margin-top:12px;">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;">Lien de paiement Stripe</div>
-        <p style="font-size:12px;color:var(--muted2);margin-bottom:8px;line-height:1.5;">Colle ici ton Stripe Payment Link (https://buy.stripe.com/...). Il sera utilisé par le bouton « Envoyer lien » de chaque groupe.</p>
-        <input id="admin-stripe-link" class="modal-input" placeholder="https://buy.stripe.com/..." type="text" style="font-size:12px;">
-        <button id="admin-save-stripe" style="width:100%;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:var(--r-sm);padding:10px;font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer;margin-top:6px;">Enregistrer le lien</button>
-      </div>
-      <button id="admin-lock-btn" style="width:100%;background:none;border:none;color:var(--muted2);font-family:var(--font);font-size:12px;cursor:pointer;padding:12px;margin-top:8px;">🔒 Verrouiller l'espace admin</button>
-    </div>
-  </div>
 
   <div style="text-align:center;font-size:11px;color:var(--muted2);margin:16px 0 8px;" id="footer-version">Le Général</div>
 </div>
@@ -921,7 +826,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
 
     <div class="eq-privacy">
       <div class="eq-label">Confidentialité</div>
-      <div class="eq-sub" style="margin-top:0;">Ces données ne sont lisibles que par votre compte. Les autres membres du foyer et les administrateurs n'y ont pas accès. Vous pouvez les effacer à tout moment.</div>
+      <div class="eq-sub" style="margin-top:0;">Ces données ne sont lisibles que par votre compte. Elles ne sont pas partagées avec les autres comptes. Vous pouvez les effacer à tout moment.</div>
       <button id="eq-delete" class="eq-btn eq-btn-danger" style="margin-top:10px;background:transparent;color:var(--red);border:1px solid var(--red);border-radius:99px;padding:10px 16px;">Supprimer mes données de santé</button>
       <div id="eq-delete-msg" class="eq-sub"></div>
     </div>
@@ -1362,12 +1267,6 @@ function initFirebase() {
     db = firebase.firestore();
     firebaseReady = true;
     console.log("✅ Firebase OK");
-    // NB: la sync anniversaires → événements, le rendu du bandeau et le
-    // chargement des données du groupe (loadGroupData, qui attache les
-    // listeners Firestore events/mur/diner) sont gérés une seule fois
-    // dans startApp() — les dupliquer ici attachait deux jeux de
-    // listeners et provoquait des événements affichés en double dans
-    // l'agenda.
   } catch(e) { console.log("Firebase error", e); }
 }
 
@@ -1477,9 +1376,7 @@ function obNext() {
   finishOnboarding();
 }
 
-// Le choix du foyer se fait désormais AVANT cet écran (voir l'écran
-// "rejoindre un foyer" dans le bootstrap d'authentification) : cette
-// étape ne gère plus que le prénom/avatar.
+// Le profil d’accueil ne demande que le prénom et l’avatar.
 function initOnboarding() {
   document.querySelectorAll(".ob-av").forEach(btn => {
     btn.addEventListener("click", function() {
@@ -1509,7 +1406,6 @@ function finishOnboarding() {
 // APP START
 // ════════════════════════════════════════════
 function startApp() {
-  setTimeout(() => { if(typeof updateDinerBadge==="function") updateDinerBadge(); }, 500);
   updateHeader();
   // Villes météo depuis state
   // Fetch météo directement — les éléments sont dans le HTML statique
@@ -1522,20 +1418,9 @@ function startApp() {
     if (mv[0] !== "paris" || mv[1] !== "quiberon") renderMeteoCards(mv);
   }
   const safe = (fn, name) => { try { fn(); } catch(e) { console.log("startApp/"+name+":", e.message); } };
-  safe(renderDiner, "renderDiner");
-  safe(renderEvents, "renderEvents");
-  safe(renderAnnivStrips, "renderAnnivStrips");
   safe(renderWidgetsZone, "renderWidgetsZone");
   if (document.getElementById("view-accueil").classList.contains("active")) safe(mountHomeNutrition, "mountHomeNutrition");
-  safe(renderGroupe, "renderGroupe");
-  safe(renderMurWho, "renderMurWho");
-  safe(renderMurList, "renderMurList");
-  safe(renderPerso, "renderPerso");
   safe(renderBandeau, "renderBandeau");
-  try { fetchFeriesVacances(false); } catch(e) { console.log("fetchFeriesVacances:", e.message); }
-  // Sync anniversaires → événements
-  try { (state.annivs||[]).forEach(a => addAnnivToEvents(a)); } catch(e) { console.log("sync annivs:", e.message); }
-  if (state.groupCode) { try { loadGroupData(); } catch(e) { console.log("loadGroupData:", e.message); } }
   // Timers
   setInterval(updateHeader, 60000);
   setInterval(() => { fetchMeteo("paris"); fetchMeteo("quiberon"); }, 30*60000);
@@ -1624,12 +1509,10 @@ function showView(id) {
     if (!homeNutrition.canLeave()) return;
     closeHomeNutrition();
   }
-  if (id === "accueil") { setTimeout(clearDinerNotif, 1500); }
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const viewEl = document.getElementById("view-"+id);
   if (viewEl) viewEl.classList.add("active");
   document.querySelectorAll(".nav-btn[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view===id));
-  if (id==="perso") { renderPerso(); renderGroupe(); initAdminSection(); }
   if (id==="mur") renderMurList();
   if (id==="modules") renderModulesHome();
   if (id==="postit") { backToPostit(); renderPostitHome(); }
@@ -2463,198 +2346,6 @@ async function fetchPodcasts() {
 // ════════════════════════════════════════════
 // GROUPE
 // ════════════════════════════════════════════
-function renderGroupe() {
-  const el = document.getElementById("groupe-panel");
-  if(!el) return;
-  const memberships = AuthLogic.activeMemberships(state.memberships);
-  const myAdminCodes = memberships.filter(m => m.role === "admin").map(m => m.code);
-  const inviteUrl = location.origin+"/?g="+(state.groupCode||"")+"&from="+encodeURIComponent(state.name||"quelqu'un");
-
-  const householdsListHtml = memberships.length ? memberships.map(m => `
-    <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);">
-      <div style="flex:1;">
-        <div style="font-size:14px;font-weight:700;color:var(--text);">${m.code===state.groupCode?"🟢 ":""}${m.code}</div>
-        <div style="font-size:11px;color:var(--muted);">${m.role==="admin"?"Admin":"Membre"}</div>
-      </div>
-      ${m.code!==state.groupCode?`<button class="switch-household-btn" data-code="${m.code}" style="background:none;border:1px solid var(--border2);color:var(--muted);border-radius:16px;padding:6px 14px;font-family:var(--font);font-size:12px;cursor:pointer;">Basculer</button>`:""}
-    </div>`).join("") : `<div class="loading">Aucun foyer</div>`;
-
-  el.innerHTML = `
-    <div class="groupe-card">
-      <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Tes foyers</div>
-      ${householdsListHtml}
-    </div>
-    <div style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:14px;margin-top:12px;">
-      <div class="info-label">➕ Rejoindre un autre foyer</div>
-      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Ta demande devra être approuvée par un admin de ce foyer.</div>
-      <input id="join-other-code" type="text" maxlength="6" placeholder="Code du foyer (ex. 8W5D2B)" style="width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font-family:var(--font);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--text);margin-bottom:8px;">
-      <div id="join-other-msg" style="display:none;font-size:12px;margin-bottom:8px;"></div>
-      <button id="join-other-btn" style="width:100%;background:var(--yellow);color:#1A1916;border:none;border-radius:var(--r-sm);padding:12px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;">Envoyer la demande</button>
-    </div>
-    ${myAdminCodes.length ? `
-    <div style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:14px;margin-top:12px;">
-      <div class="info-label">📥 Demandes en attente</div>
-      <div id="pending-requests-list"><div class="loading">Chargement...</div></div>
-    </div>` : ""}
-    ${state.groupCode ? `
-    <div class="groupe-card" style="margin-top:12px;">
-      <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Foyer affiché</div>
-      <div style="font-size:18px;font-weight:800;color:var(--yellow);letter-spacing:.12em;margin-bottom:6px;">${state.groupCode}</div>
-      <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">Lien d'invitation :<br><span style="color:var(--yellow);font-size:11px;word-break:break-all;">${inviteUrl}</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <button id="copy-invite-btn" style="background:var(--yellow-light);border:1px solid rgba(247,193,4,.3);color:var(--yellow);border-radius:20px;padding:7px 16px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;">📋 Copier le lien</button>
-      </div>
-      <div style="background:var(--surface2);border-radius:var(--r-sm);padding:10px 12px;font-size:11px;color:var(--muted);line-height:1.6;">
-        <strong style="color:var(--text);">Comment ça marche :</strong><br>
-        1. Partage ce lien (ou juste le code ${state.groupCode})<br>
-        2. La personne crée son compte et envoie une demande<br>
-        3. ${myAdminCodes.includes(state.groupCode) ? `Sa demande apparaît ci-dessous dans "📥 Demandes en attente" — approuve-la (✓)` : `Un admin de ce foyer doit approuver sa demande (toi non, tu n'es pas admin ici)`}<br>
-        4. Une fois approuvée, elle apparaît dans "Membres" ci-dessous
-      </div>
-    </div>
-    <div id="membres-liste" style="background:var(--surface);border-radius:var(--r);border:1px solid var(--border);padding:14px;margin-top:12px;"><div class="info-label">Membres</div><div class="loading">Chargement...</div></div>` : ""}`;
-
-  setTimeout(()=>{
-    const sb=document.getElementById("share-invite-btn");
-    const cb=document.getElementById("copy-invite-btn");
-    const prenom = state.name || "moi";
-    const shareText = prenom + " t'invite sur Le General ! Metro, agenda partage, qui dine ce soir et bien plus. Rejoins ici : " + inviteUrl;
-    if(sb) sb.onclick=()=>openShareMenu(shareText, inviteUrl);
-    if(cb) cb.onclick=()=>navigator.clipboard.writeText(inviteUrl).then(()=>showToast("Lien copié !"));
-
-    document.querySelectorAll(".switch-household-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.groupCode = btn.dataset.code;
-        state.isAdmin = AuthLogic.isHouseholdAdmin(state.memberships, state.groupCode);
-        saveState();
-        syncMyMemberProfile();
-        renderGroupe();
-        if (firebaseReady) loadGroupData();
-      });
-    });
-
-    const joinBtn = document.getElementById("join-other-btn");
-    if (joinBtn) joinBtn.onclick = async () => {
-      const codeEl = document.getElementById("join-other-code");
-      const msgEl = document.getElementById("join-other-msg");
-      const ok = await submitJoinRequest(codeEl?.value, state.name, msgEl, joinBtn);
-      if (ok) {
-        if (codeEl) codeEl.value = "";
-        if (msgEl) { msgEl.style.color = "var(--green)"; msgEl.textContent = "Demande envoyée — en attente de validation par un admin du foyer."; msgEl.style.display = "block"; }
-      }
-    };
-
-    if (myAdminCodes.length) loadPendingRequests(myAdminCodes);
-    if(state.groupCode&&firebaseReady) loadGroupMembers();
-  },50);
-}
-
-// Charge les demandes d'adhésion "pending" pour les foyers dont l'utilisateur
-// courant est admin (requête "collection group" sur membershipRequests —
-// voir firestore.rules pour la règle qui l'autorise).
-async function loadPendingRequests(adminCodes) {
-  const el = document.getElementById("pending-requests-list");
-  if (!el || !firebaseReady) return;
-  try {
-    const results = await Promise.all(adminCodes.map(code =>
-      db.collectionGroup("membershipRequests")
-        .where("code", "==", code)
-        .where("status", "==", "pending")
-        .get()
-    ));
-    const allRequests = [];
-    results.forEach(snap => snap.forEach(doc => allRequests.push({ id: doc.id, ...doc.data() })));
-
-    if (!allRequests.length) {
-      el.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:8px 0;">Aucune demande en attente</div>`;
-      return;
-    }
-    el.innerHTML = allRequests.map(r => `
-      <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);">
-        <div style="flex:1;">
-          <div style="font-size:13px;font-weight:700;color:var(--text);">${r.name || "(prénom non renseigné)"}</div>
-          <div style="font-size:11px;color:var(--muted);">Foyer ${r.code}</div>
-        </div>
-        <button class="approve-request-btn" data-uid="${r.uid}" data-code="${r.code}" style="background:var(--green);color:#fff;border:none;border-radius:16px;padding:6px 12px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;">✓</button>
-        <button class="reject-request-btn" data-uid="${r.uid}" data-code="${r.code}" style="background:none;border:1px solid var(--border2);color:var(--muted);border-radius:16px;padding:6px 12px;font-family:var(--font);font-size:12px;cursor:pointer;">✕</button>
-      </div>`).join("");
-
-    document.querySelectorAll(".approve-request-btn").forEach(btn => {
-      btn.addEventListener("click", () => handleRequestDecision(btn.dataset.uid, btn.dataset.code, "approved"));
-    });
-    document.querySelectorAll(".reject-request-btn").forEach(btn => {
-      btn.addEventListener("click", () => handleRequestDecision(btn.dataset.uid, btn.dataset.code, "rejected"));
-    });
-  } catch (e) {
-    console.log("loadPendingRequests error:", e.code, e.message);
-    const isIndexError = e.code === "failed-precondition" || /index/i.test(e.message || "");
-    el.innerHTML = isIndexError
-      ? `<div style="font-size:12px;color:var(--red);padding:8px 0;line-height:1.5;">Index Firestore manquant pour cette requête.<br><span style="color:var(--muted);">Détail technique : ${e.message}</span></div>`
-      : `<div style="font-size:12px;color:var(--red);padding:8px 0;line-height:1.5;">Erreur (${e.code || "inconnue"}) : ${e.message}</div>`;
-  }
-}
-
-// Traite une décision (approuver/refuser) prise par un admin sur une
-// demande d'un AUTRE utilisateur. L'admin ne peut jamais traiter sa
-// propre demande (vérifié aussi côté règles Firestore).
-async function handleRequestDecision(requesterUid, code, decision) {
-  const myUid = firebase.auth().currentUser.uid;
-  if (!AuthLogic.canApproveRequest(state.memberships, myUid, requesterUid, code)) {
-    showToast("Action non autorisée");
-    return;
-  }
-  try {
-    // Batch atomique : soit les deux écritures réussissent ensemble,
-    // soit aucune n'est appliquée. Empêche un état incohérent (adhésion
-    // créée sans que la demande passe à "approved", ou l'inverse).
-    const batch = db.batch();
-    const requestRef = db.collection("users").doc(requesterUid).collection("membershipRequests").doc(code);
-    batch.update(requestRef, AuthLogic.buildRequestStatusUpdate(decision));
-    if (decision === "approved") {
-      const membershipRef = db.collection("users").doc(requesterUid).collection("memberships").doc(code);
-      batch.set(membershipRef, AuthLogic.buildApprovedMembershipPayload());
-    }
-    await batch.commit();
-    showToast(decision === "approved" ? "Demande approuvée" : "Demande refusée");
-    const myAdminCodes = AuthLogic.activeMemberships(state.memberships).filter(m => m.role === "admin").map(m => m.code);
-    loadPendingRequests(myAdminCodes);
-  } catch (e) {
-    console.log("handleRequestDecision error:", e.message);
-    showToast("Erreur — réessaie");
-  }
-}
-
-async function loadGroupMembers() {
-  if(!firebaseReady||!state.groupCode) return;
-  const uid=eqUid(), code=state.groupCode;
-  try {
-    const snap = await db.collection("groupes").doc(code).collection("members").get();
-    if (uid!==eqUid() || code!==state.groupCode || !canUsePrivateSpace(uid)) return;
-    const members = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
-    state._groupMembers = members.length ? members : [{ name: state.name, avatar: state.avatar }];
-    const membersEl=document.getElementById("membres-liste");
-    if(membersEl) membersEl.innerHTML=`<div class="info-label">Membres (${members.length})</div>`+members.map(m=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="font-size:22px">${m.avatar}</span><span style="font-size:13px;font-weight:600;color:var(--text)">${m.name}</span>${m.name===state.name?`<span style="font-size:11px;color:var(--yellow);font-weight:600;margin-left:auto;">Toi</span>`:""}</div>`).join("");
-    renderDiner();
-  } catch(e) { console.log("loadGroupMembers error:", e.message); }
-}
-
-// Tient à jour le profil live (prénom/avatar) de l'utilisateur courant
-// dans groupes/{code}/members/{monUid} — chacun écrit uniquement son
-// propre document (voir firestore.rules). Sans ça, la liste "Membres"
-// ne se met jamais à jour puisque le prénom/avatar ne vit QUE
-// localement sur l'appareil de chacun.
-async function syncMyMemberProfile() {
-  if (!firebaseReady || !state.groupCode || !state.name) return;
-  const uid = firebase.auth()?.currentUser?.uid;
-  if (!uid) return;
-  try {
-    await db.collection("groupes").doc(state.groupCode).collection("members").doc(uid)
-      .set({ name: state.name, avatar: state.avatar || "🧑" });
-  } catch (e) {
-    console.log("syncMyMemberProfile error:", e.message);
-  }
-}
-
 // ════════════════════════════════════════════
 // MUR
 // ════════════════════════════════════════════
@@ -5572,72 +5263,21 @@ function hideSuspendedScreen() {
   if (el) el.style.display = "none";
 }
 
-let groupUnsubs = [];
-function stopGroupData() {
-  groupUnsubs.forEach(unsub => { if (typeof unsub === "function") unsub(); });
-  groupUnsubs = [];
+// Compatibilité d’accès uniquement. Aucun contenu de la V1 n’est chargé
+// ou synchronisé dans le tableau de bord personnel.
+let legacyAccessUnsub = null;
+function stopLegacyAccessWatch() {
+  legacyAccessUnsub?.();
+  legacyAccessUnsub = null;
 }
-function loadGroupData() {
-  stopGroupData();
-  const uid=eqUid(), code=state.groupCode;
-  if(!firebaseReady || !code || !canUsePrivateSpace(uid)) return;
-  const guard = callback => snap => { if (canUsePrivateSpace(uid) && state.groupCode===code) callback(snap); };
-  const group=db.collection("groupes").doc(code);
-  const watch=(ref, callback)=>groupUnsubs.push(ref.onSnapshot(guard(callback)));
-  // Vérifie si le groupe a été suspendu par l'admin (paiement non reçu)
-  watch(group,doc => {
-    if (doc.exists && doc.data().suspended) {
-      showSuspendedScreen();
-    } else {
-      hideSuspendedScreen();
-    }
-  });
-  loadGroupMembers();
-  // Events
-  watch(group.collection("events").orderBy("date"),snap=>{
-    const fbEvs=[];
-    snap.forEach(doc=>fbEvs.push({...doc.data(),fbId:doc.id}));
-    // Firebase = source de vérité pour les events groupe.
-    // On garde uniquement les events perso + ceux pas encore syncés.
-    const persoEvs = (state.events||[]).filter(e => e.perso || !e.fbId && e.perso);
-    const pendingEvs = (state.events||[]).filter(e => !e.perso && !e.fbId);
-    state.events = [...persoEvs, ...pendingEvs, ...fbEvs];
-    state.events.sort((a,b)=>new Date(a.date)-new Date(b.date));
-    saveState(); renderEvents(); renderAnnivStrips();
-  });
-  // Mur
-  watch(group.collection("mur").orderBy("ts","desc").limit(30),snap=>{
-    state.mur=[];
-    snap.forEach(doc=>state.mur.push({...doc.data(),id:doc.id}));
-    saveState(); renderMurList();
-  });
-  // Diner
-  watch(group.collection("diner").doc(getDinerKey()),doc=>{
-    if(doc.exists){
-      const d=doc.data();
-      if(!state.diner)state.diner={};
-      const newChoices = d.choices||{};
-      // Détecte les réponses des AUTRES membres (pas moi)
-      const seen = JSON.parse(localStorage.getItem("qg_diner_seen")||"{}");
-      const seenKey = getDinerKey();
-      const prevSeen = seen[seenKey] || {};
-      let newResponders = [];
-      Object.keys(newChoices).forEach(person => {
-        if (person !== state.name && newChoices[person] && prevSeen[person] !== newChoices[person]) {
-          newResponders.push(person);
-        }
-      });
-      if (newResponders.length > 0) {
-        checkDinerNotifReset();
-        state.dinerNotif = (state.dinerNotif||0) + newResponders.length;
-        state.dinerNotifDate = seenKey;
-      }
-      state.diner[seenKey]=newChoices;
-      saveState();
-      renderDiner();
-      updateDinerBadge();
-    }
-  });
+function watchLegacyAccess(uid, code) {
+  stopLegacyAccessWatch();
+  if (!code || !canUsePrivateSpace(uid)) return;
+  legacyAccessUnsub = db.collection("groupes").doc(code).onSnapshot(doc => {
+    if (!canUsePrivateSpace(uid)) return;
+    if (doc.exists && doc.data().suspended) showSuspendedScreen();
+    else hideSuspendedScreen();
+  }, () => {});
 }
 
 async function saveEventToFirebase(ev) {
@@ -5752,7 +5392,7 @@ document.addEventListener("change", function(e) {
 
 document.addEventListener("click", function(e) {
   if (e.target.closest && e.target.closest("#reset-app-btn")) {
-    if (confirm("Tout effacer sur cet appareil ? Profil, tâches et réglages locaux seront perdus. Les données du groupe (agenda partagé, mur) restent sur le serveur.")) {
+    if (confirm("Tout effacer sur cet appareil ? Profil, tâches et réglages locaux seront perdus. Les données déjà synchronisées restent sur le serveur.")) {
       if (stateKey === STORAGE_KEY) localStorage.clear();
       else {
         for (const key of Object.keys(localStorage)) {
@@ -5790,7 +5430,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.14";
+const APP_VERSION = "3.4.15";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5819,7 +5459,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 function proceedAfterAuth() {
   updateHeader();
   setInterval(updateHeader, 60000);
-  syncMyMemberProfile();
   personalTasksLoad=loadTachesFromFirestore();
   // Demande au navigateur de classer le stockage du site comme
   // "persistant" plutôt que "temporaire" — réduit (sans l'éliminer
@@ -5830,9 +5469,6 @@ function proceedAfterAuth() {
     navigator.storage.persist().catch(() => {});
   }
 
-  document.getElementById("ob-step2")?.classList.add("hidden");
-  document.getElementById("ob-step3")?.classList.add("hidden");
-  document.getElementById("ob-invite")?.classList.add("hidden");
 
   // Migration : les utilisateurs existants avec un nom sont considérés onboardés
   if (state.name && state.onboarded === undefined) {
@@ -5865,15 +5501,11 @@ function hideSplash() {
 // ════════════════════════════════════════════
 // AUTHENTIFICATION (Firebase Auth email/mot de passe)
 // ════════════════════════════════════════════
-// Inscription libre (self-service) : n'importe qui peut créer son compte,
-// mais rejoindre un foyer nécessite toujours d'en connaître le code à 6
-// caractères (barrière fonctionnelle, comme avant la sécurisation — ce
-// qui change, c'est que chaque personne a désormais une vraie identité).
-// Un même compte peut rejoindre PLUSIEURS foyers. Voir
-// docs/architecture/authentification.md et firestore.rules.
+// Accès sur invitation à un espace personnel. Les autorisations
+// historiques servent uniquement à préserver la connexion existante.
 
 function showAuthScreen(name) {
-  ["login-screen", "join-household-screen", "pending-approval-screen", "connection-error-screen", "beta-access-screen"].forEach(id => {
+  ["login-screen", "invite-required-screen", "connection-error-screen", "beta-access-screen"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (id === name ? "flex" : "none");
   });
@@ -5952,22 +5584,24 @@ let authPass = 0;
 let loginMode = "login"; // "login" | "signup"
 
 function setLoginMode(mode) {
+  if (!betaInvite && mode === "signup") mode = "login";
   loginMode = mode;
   const subtitle = document.getElementById("login-subtitle");
   const submitBtn = document.getElementById("login-submit-btn");
   const toggleBtn = document.getElementById("login-mode-toggle-btn");
   const forgotBtn = document.getElementById("login-forgot-btn");
   if (mode === "signup") {
-    if (subtitle) subtitle.textContent = betaInvite ? "Crée ton espace personnel pour tester Le Général" : "Crée ton compte pour rejoindre un foyer";
+    if (subtitle) subtitle.textContent = "Crée ton espace personnel dans Le Général";
     if (submitBtn) submitBtn.textContent = "Créer mon compte";
     if (toggleBtn) toggleBtn.textContent = "Déjà un compte ? Connecte-toi";
     if (forgotBtn) forgotBtn.style.display = "none";
   } else {
-    if (subtitle) subtitle.textContent = betaInvite ? "Connecte-toi pour activer ton accès bêta" : "Connecte-toi pour accéder au Général";
+    if (subtitle) subtitle.textContent = betaInvite ? "Connecte-toi pour activer ton invitation" : "Connecte-toi à ton espace personnel";
     if (submitBtn) submitBtn.textContent = "Se connecter";
-    if (toggleBtn) toggleBtn.textContent = "Pas encore de compte ? Crée-toi en un";
+    if (toggleBtn) toggleBtn.textContent = "Créer un compte";
     if (forgotBtn) forgotBtn.style.display = "block";
   }
+  if (toggleBtn) toggleBtn.style.display = betaInvite ? "block" : "none";
   const errEl = document.getElementById("login-error");
   const resetMsgEl = document.getElementById("login-reset-msg");
   if (errEl) errEl.style.display = "none";
@@ -5990,7 +5624,7 @@ function wireLoginForm() {
     const password = document.getElementById("login-password")?.value || "";
     const btn = document.getElementById("login-submit-btn");
 
-    if (loginMode === "signup") {
+    if (loginMode === "signup" && betaInvite) {
       const check = AuthLogic.validateSignupForm(email, password);
       if (!check.valid) {
         if (errEl) {
@@ -6062,84 +5696,13 @@ function wireLoginForm() {
   });
 }
 
-// Rejoint un foyer existant en créant users/{uid}/memberships/{code}
-// (toujours role: "member" — voir firestore.rules). Réutilisé par
-// l'écran "rejoindre un foyer" (aucune adhésion active) ET par le
-// sélecteur de foyers dans Mon QG (rejoindre un foyer SUPPLÉMENTAIRE).
-// Envoie une DEMANDE d'adhésion (jamais une adhésion directe — voir revue
-// sécurité du 27/07/2026). Réutilisé par l'écran "rejoindre un foyer"
-// (aucune adhésion active) ET par le formulaire équivalent dans Mon QG
-// (rejoindre un foyer SUPPLÉMENTAIRE).
-async function submitJoinRequest(rawCode, requesterName, msgEl, btn) {
-  const code = String(rawCode || "").trim().toUpperCase();
-  const name = String(requesterName || "").trim();
-  if (msgEl) msgEl.style.display = "none";
-  if (!name) {
-    if (msgEl) { msgEl.style.color = "var(--red)"; msgEl.textContent = "Indique ton prénom."; msgEl.style.display = "block"; }
-    return false;
-  }
-  if (!AuthLogic.isValidHouseholdCode(code)) {
-    if (msgEl) { msgEl.style.color = "var(--red)"; msgEl.textContent = "Code invalide (6 caractères attendus)."; msgEl.style.display = "block"; }
-    return false;
-  }
-  if (btn) { btn.disabled = true; }
-  try {
-    const groupDoc = await db.collection("groupes").doc(code).get();
-    if (!groupDoc.exists) {
-      if (msgEl) { msgEl.style.color = "var(--red)"; msgEl.textContent = "Aucun foyer ne correspond à ce code."; msgEl.style.display = "block"; }
-      return false;
-    }
-    const uid = firebase.auth().currentUser.uid;
-    const payload = AuthLogic.buildJoinRequestPayload(uid, code, name);
-    await db.collection("users").doc(uid).collection("membershipRequests").doc(code).set({
-      ...payload,
-      requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
-    });
-    // Pré-remplit l'écran prénom/avatar qui suivra l'approbation, pour ne
-    // pas demander le prénom deux fois.
-    state.name = name; saveState();
-    return true;
-  } catch (err) {
-    if (msgEl) { msgEl.style.color = "var(--red)"; msgEl.textContent = "Erreur — réessaie dans un instant."; msgEl.style.display = "block"; }
-    console.log("submitJoinRequest error:", err.message);
-    return false;
-  } finally {
-    if (btn) { btn.disabled = false; }
-  }
-}
-
-function wireJoinHouseholdForm() {
-  const form = document.getElementById("join-household-form");
-  if (!form) return;
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const codeEl = document.getElementById("join-household-code");
-    const nameEl = document.getElementById("join-household-name");
-    const msgEl = document.getElementById("join-household-error");
-    const btn = document.getElementById("join-household-submit-btn");
-    const ok = await submitJoinRequest(codeEl?.value, nameEl?.value, msgEl, btn);
-    if (ok) {
-      handleAuthStateChange(firebase.auth().currentUser);
-    }
-  });
-  document.getElementById("join-household-logout-btn")?.addEventListener("click", () => {
-    firebase.auth().signOut().catch(e => console.log("signOut error:", e.message));
-  });
-  document.getElementById("pending-approval-logout-btn")?.addEventListener("click", () => {
-    firebase.auth().signOut().catch(e => console.log("signOut error:", e.message));
-  });
+function wireAccessScreens() {
+  const signOut = () => firebase.auth().signOut().catch(e => console.log("signOut error:", e.message));
+  document.getElementById("invite-required-logout")?.addEventListener("click", signOut);
+  document.getElementById("connection-error-logout-btn")?.addEventListener("click", signOut);
   document.getElementById("connection-error-retry-btn")?.addEventListener("click", () => {
     if (firebase.auth().currentUser) handleAuthStateChange(firebase.auth().currentUser);
   });
-  document.getElementById("connection-error-logout-btn")?.addEventListener("click", () => {
-    firebase.auth().signOut().catch(e => console.log("signOut error:", e.message));
-  });
-
-  const urlCode = new URLSearchParams(window.location.search).get("g");
-  if (urlCode) {
-    const codeEl = document.getElementById("join-household-code");
-    if (codeEl) codeEl.value = urlCode.toUpperCase();
-  }
 }
 
 // Appelé à chaque changement d'état d'authentification Firebase (connexion,
@@ -6150,7 +5713,7 @@ async function handleAuthStateChange(user) {
   if (user && signupInProgress) return;
   const pass = ++authPass;
   personalAccessUid = null;
-  stopGroupData();
+  stopLegacyAccessWatch();
   hideSuspendedScreen();
   const stillCurrent = () => pass === authPass && eqUid() === user?.uid;
   personalTodo?.close();
@@ -6167,7 +5730,6 @@ async function handleAuthStateChange(user) {
 
   let userDoc = null;
   let memberships = [];
-  let requests = [];
   let fetchError = false;
   let betaActive = false;
   const userRef = db.collection("users").doc(user.uid);
@@ -6176,21 +5738,15 @@ async function handleAuthStateChange(user) {
     userDoc = snap.exists ? snap.data() : null;
     const memSnap = await db.collection("users").doc(user.uid).collection("memberships").get();
     memberships = memSnap.docs.map(d => ({ code: d.id, ...d.data() }));
-    const reqSnap = await db.collection("users").doc(user.uid).collection("membershipRequests").get();
-    requests = reqSnap.docs.map(d => ({ code: d.id, ...d.data() }));
     if (userDoc && !AuthLogic.activeMemberships(memberships).length) {
       betaActive = (await userRef.collection("betaAccess").doc("default").get()).exists;
     }
   } catch (e) {
-    console.log("users/memberships/membershipRequests lookup error:", e.code, e.message);
+    console.log("personal access lookup error:", e.code, e.message);
     fetchError = true;
   }
 
-  // Une lecture Firestore en échec (réseau faible, hors-ligne...) ne doit
-  // JAMAIS être présentée comme "tu n'as aucun foyer" — ce sont deux
-  // situations différentes. On affiche un écran dédié avec un bouton
-  // "Réessayer", plutôt que de risquer une inquiétude inutile ou une
-  // double demande d'adhésion envoyée par erreur.
+  // Distinguer une erreur réseau d’une invitation manquante.
   if (!stillCurrent()) return;
   if (fetchError) {
     showAuthScreen("connection-error-screen");
@@ -6201,8 +5757,10 @@ async function handleAuthStateChange(user) {
   if (betaActive || hasHousehold) clearBetaInvite();
   let solo = betaActive && !hasHousehold;
   useStateKey(solo ? AuthLogic.betaStorageKey(user.uid) : STORAGE_KEY);
-  const resolve = () => AuthLogic.resolveScreen({ uid: user.uid }, userDoc, memberships, requests,
-    !!(state.name && state.onboarded), {active: solo, invite: betaInvite, verified: user.emailVerified});
+  const resolve = () => AuthLogic.resolvePersonalScreen(user, {
+    active: solo, legacyActive: !!userDoc && hasHousehold, invite: userDoc ? betaInvite : "",
+    verified: user.emailVerified, hasProfile: !!(state.name && state.onboarded)
+  });
   let screen = resolve();
   if (screen === "beta-verify") {
     showBetaStatus("Confirme ton adresse e-mail pour ouvrir ton espace personnel.", true);
@@ -6231,35 +5789,22 @@ async function handleAuthStateChange(user) {
     }
   }
 
-  state.memberships = memberships;
-  state.pendingRequests = requests;
-  state.isSuperAdmin = !solo && AuthLogic.isSuperAdmin(userDoc);
-
-  if (screen === "join-household") {
-    state.groupCode = null; state.isAdmin = false;
-    saveState();
-    showAuthScreen("join-household-screen");
+  if (screen === "invite-required") {
+    showAuthScreen("invite-required-screen");
     return;
   }
 
-  if (screen === "pending-approval") {
-    state.groupCode = null; state.isAdmin = false;
-    saveState();
-    const pending = AuthLogic.pendingRequests(requests);
-    const detailEl = document.getElementById("pending-approval-detail");
-    if (detailEl && pending.length) {
-      detailEl.textContent = "Ta demande pour rejoindre le foyer " + pending.map(r => r.code).join(", ") + " est en attente de validation par un admin.";
-    }
-    showAuthScreen("pending-approval-screen");
-    return;
-  }
-
-  const activeCode = AuthLogic.pickActiveHousehold(memberships, state.groupCode);
-  state.groupCode = activeCode;
-  state.isAdmin = AuthLogic.isHouseholdAdmin(memberships, activeCode);
+  const legacyCode = AuthLogic.pickActiveHousehold(memberships, state.legacyAccessCode || state.groupCode);
+  state.legacyAccessCode = legacyCode;
+  state.groupCode = null;
+  state.memberships = [];
+  state.pendingRequests = [];
+  state.isAdmin = false;
+  state.isSuperAdmin = false;
   saveState();
 
   personalAccessUid = user.uid;
+  if (!solo) watchLegacyAccess(user.uid, legacyCode);
   showAuthScreen(null);
   proceedAfterAuth();
 }
@@ -6269,7 +5814,7 @@ document.addEventListener("DOMContentLoaded", function() {
   wireLoginForm();
   wireBetaAccess();
   wirePersonalTodo();
-  wireJoinHouseholdForm();
+  wireAccessScreens();
   firebase.auth().onAuthStateChanged(handleAuthStateChange);
 });
 

@@ -290,3 +290,14 @@ test('un lien bêta attend un compte et un courriel vérifiés, sans changer les
   assert.notEqual(L.betaStorageKey('a'), L.betaStorageKey('b'));
   assert.notEqual(L.betaStorageKey('a'), 'legeneral_state_v2');
 });
+
+test('la V2 ne route jamais vers une création ou une adhésion à un foyer', () => {
+  const {resolvePersonalScreen}=require('../auth-logic');
+  const user={uid:'ami'}, invite='a'.repeat(48);
+  assert.equal(resolvePersonalScreen(null,{}),'login');
+  assert.equal(resolvePersonalScreen(user,{hasProfile:true}),'invite-required');
+  assert.equal(resolvePersonalScreen(user,{hasProfile:true,legacyActive:true}),'app');
+  assert.equal(resolvePersonalScreen(user,{active:true}),'profile-setup');
+  assert.equal(resolvePersonalScreen(user,{invite}),'beta-verify');
+  assert.equal(resolvePersonalScreen(user,{invite,verified:true}),'beta-redeem');
+});
