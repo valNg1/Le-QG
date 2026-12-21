@@ -70,7 +70,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -374,6 +374,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.deepEqual(Object.keys(apiCalls[0].body).sort(),['date','id','revision']);
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
  await page.locator('#pn-list').getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
+ const priorPhoto=page.locator('#pn-list .pn-meal').filter({has:page.getByText('Déjeuner',{exact:true})});
+ const mealCountBefore=await page.locator('#pn-list .pn-meal').count();
+ await priorPhoto.getByRole('button',{name:'Analyser la photo',exact:true}).click();
+ await priorPhoto.getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
+ assert.equal(apiCalls.length,2);
+ assert.equal(apiCalls[1].body.id,meal.value.id);
+ assert.equal(await page.locator('#pn-list .pn-meal').count(),mealCountBefore);
+ assert.match(await priorPhoto.innerText(),/Protéines 11 g/);
  // Vérifie la relecture depuis le stockage : pas seulement le rendu de la session en cours.
  await page.reload();
  await nav.getByRole('button',{name:'Sommeil',exact:true}).click();

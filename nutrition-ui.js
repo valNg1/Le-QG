@@ -30,6 +30,8 @@
     const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
    }if(!date)result.push(data().doc(referenceId),data().doc(consentId));return result;
   }
+  const consentEnabled=c=>c?.enabled===true&&c.version===1&&c.provider==='openai';
+  const analysisConsent=async()=>consentEnabled((await read(data().doc(consentId))).data());
   async function completeAnalysis(clean,meal,pic){
    const revision=clean.photoRevision;
    let outcome;
@@ -42,18 +44,17 @@
      const [current,activePhoto,consent]=await Promise.all([tx.get(meal),tx.get(pic),tx.get(data().doc(consentId))]);
      check();const c=consent.data();
      if(!current.exists||activePhoto.data()?.revision!==revision)return;
-     const valid=c?.enabled===true&&c.version===1&&c.provider==='openai';
+     const valid=consentEnabled(c);
      const after=N.applyPhotoAnalysis(current.data(),revision,valid?outcome:{state:'cancelled',revision});
      if(after)tx.set(meal,after);
     });
    }catch(_){/* Photo et données d’origine conservées en cas d’échec. */}
   }
   return {
-   refs,analysisEnabled,
+   refs,analysisEnabled,canRetry:analysisEnabled&&!!analyzePhoto,
    async getAnalysisConsent(){
     if(!analysisEnabled)return false;
-    const c=(await read(data().doc(consentId))).data();
-    return c?.enabled===true&&c.version===1&&c.provider==='openai';
+    return analysisConsent();
    },
    async setAnalysisConsent(enabled){
     if(!analysisEnabled)throw Error('Analyse indisponible.');
@@ -94,14 +95,15 @@
       if(old.analysis?.state==='ready'){
        const keys=N.CHART_KEYS.filter(k=>old.analysis?.keys?.includes(k)&&old[k]===clean[k]);
        if(keys.length)clean.analysis={state:'ready',revision:old.photoRevision,keys};
-      }
+      }else if(old.analysis?.revision===old.photoRevision)clean.analysis=old.analysis;
      }
     }else{
      clean.hasPhoto=photo!==null;
      if(photo!==null&&analysisEnabled)clean.photoRevision=crypto.randomUUID();
      if(photo===null&&analysisEnabled)cancelRevision=(await read(pic)).data()?.revision||null;
     }
-    const queue=analysisEnabled&&analyze&&clean.photoRevision&&typeof photo==='string'&&N.CHART_KEYS.some(k=>clean[k]===null);
+    const eligible=analysisEnabled&&clean.photoRevision&&typeof photo==='string'&&N.CHART_KEYS.some(k=>clean[k]===null);
+    const queue=eligible&&(analyzePhoto?await analysisConsent().catch(()=>false):analyze);
     if(queue)clean.analysis={state:'queued',revision:clean.photoRevision,keys:[]};
     const commit=async withJob=>{
      check();const batch=db.batch();batch.set(meal,clean);
@@ -119,6 +121,24 @@
     }
     if(queue&&analyzePhoto)void completeAnalysis(clean,meal,pic);
     return clean;
+   },
+   async analyzeExisting(date,id){
+    check();if(!analysisEnabled||!analyzePhoto)throw Error('Analyse indisponible.');
+    const meal=data().doc(N.mealId(date,id)),pic=data().doc(N.photoId(date,id)),revision=crypto.randomUUID();
+    const clean=await db.runTransaction(async tx=>{
+     check();const c=(await tx.get(data().doc(consentId))).data();
+     if(!consentEnabled(c))throw Error('Active d’abord l’analyse automatique.');
+     const [current,active]=await Promise.all([tx.get(meal),tx.get(pic)]);
+     const row=N.readMeal(date,id,current.data()),stored=active.data();
+     if(!row?.hasPhoto||stored?.id!==id||stored.date!==date)throw Error('Photo indisponible.');
+     if(row.analysis?.state==='queued')throw Error('Une analyse est déjà en cours.');
+     if(row.analysis?.state==='ready'||!N.CHART_KEYS.some(k=>row[k]===null))throw Error('Ce repas a déjà été analysé.');
+     N.parsePhoto(stored.jpeg);check();
+     const next={...row,photoRevision:revision,analysis:{state:'queued',revision,keys:[]}};
+     tx.set(pic,{...stored,revision});tx.set(meal,next);
+     return next;
+    });
+    check();void completeAnalysis(clean,meal,pic);return clean;
    },
    async photo(date,id){const snap=await read(data().doc(N.photoId(date,id)));if(!snap.exists)return null;const p=snap.data();if(p.date!==date||p.id!==id)throw Error('Photo illisible.');return N.parsePhoto(p.jpeg);},
    async remove(date,id){
@@ -214,7 +234,7 @@
    renderChart(totals);
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
-   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${analysisLabels[r.analysis.state]}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${analysisLabels[r.analysis.state]}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
   function renderChart(totals=N.totals(rows)){
    $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
@@ -291,6 +311,12 @@
   });
   $('list').addEventListener('click',async e=>{
    const btn=e.target.closest('button[data-action]');if(!btn||!valid()||busy)return;const row=rows.find(r=>r.id===btn.dataset.id);if(!row)return;
+   if(btn.dataset.action==='analyze'){
+    lock(true);
+    try{const saved=await store.analyzeExisting(date,row.id);if(!valid())return;rows=rows.map(r=>r.id===row.id?saved:r);render();message('Photo enregistrée · analyse en cours.');void onChange();}
+    catch(err){message(err?.message||'Analyse indisponible.',true);}finally{if(valid())lock(false);}
+    return;
+   }
    if(btn.dataset.action==='edit'){open(row);return;}
    if(btn.dataset.action==='delete'){
     if(!confirm('Supprimer ce repas et sa photo ?'))return;lock(true);
@@ -321,7 +347,7 @@
    if(!valid()||busy||!loaded)return;
    if(!optedIn&&!confirm('Autoriser l’envoi à OpenAI des prochaines photos de repas que tu enregistres ?'))return;
    lock(true);
-   try{await store.setAnalysisConsent(!optedIn);if(valid()){optedIn=!optedIn;showOptIn();$('analysis-status').textContent=optedIn?'Analyse activée pour les prochaines photos.':'Analyse désactivée.';}}
+   try{await store.setAnalysisConsent(!optedIn);if(valid()){optedIn=!optedIn;showOptIn();render();$('analysis-status').textContent=optedIn?'Analyse activée pour les prochaines photos.':'Analyse désactivée.';}}
    catch(_){if(valid())$('analysis-status').textContent='Réglage non enregistré. Réessaie.';}
    finally{if(valid())lock(false);}
   });
