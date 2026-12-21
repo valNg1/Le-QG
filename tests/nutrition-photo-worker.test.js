@@ -1,0 +1,105 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const W=require('../functions/nutrition-worker');
+const A=require('../functions/openai-photo');
+
+const revision='00000000-0000-0000-0000-000000000001';
+const date='2026-12-21', id='00000000-0000-0000-0000-000000000002';
+const photo={date,id,revision,jpeg:'data:image/jpeg;base64,/9j/AAAA/9k='};
+const meal={date,id,hasPhoto:true,photoRevision:revision,analysis:{state:'queued',revision},protein:0,carbs:null,fat:null,fiber:null};
+const consent={provider:'openai',enabled:true,version:1};
+const base={job:{state:'queued',date,id},meal,photo,consent,ownerCount:0,totalCount:0,revision};
+test('claim only opted-in jobs, matching photo versions, once and within both caps',()=>{
+ assert.equal(W.canClaim(base),'ok');
+ assert.equal(W.canClaim({...base,consent:null}),'cancelled');
+ assert.equal(W.canClaim({...base,photo:{...photo,revision:id}}),'cancelled');
+ assert.equal(W.canClaim({...base,job:{...base.job,state:'processing'}}),'ignore');
+ assert.equal(W.canClaim({...base,ownerCount:6}),'limited');
+ assert.equal(W.canClaim({...base,totalCount:30}),'limited');
+});
+test('estimates fill blanks only; uncertain or implausible numbers do not lower or invent totals',()=>{
+ const full={quality:'estimable',protein:12,carbs:45.75,fat:null,fiber:7.85};
+ const clean=A.parseEstimate(full);
+ assert.deepEqual(clean,{protein:12,carbs:45.8,fat:null,fiber:7.9});
+ assert.deepEqual(W.patchEstimate(meal,revision,clean),{carbs:45.8,fiber:7.9,analysis:{state:'ready',revision,keys:['carbs','fiber']}});
+ assert.equal(A.parseEstimate({...full,quality:'uncertain'}),null);
+ assert.equal(A.parseEstimate({...full,carbs:-1}),null);
+ assert.equal(A.parseEstimate({...full,protein:0,carbs:0,fat:0,fiber:0}),null);
+ assert.equal(W.patchEstimate(meal,id,clean),null);
+ assert.equal(W.patchEstimate(null,revision,clean),null);
+});
+test('OpenAI payload includes only the photo, bounded extraction instructions and no stored response',async()=>{
+ let sent;
+ const fetch=async (url,options)=>{
+  assert.equal(url,'https://api.openai.com/v1/responses');
+  sent=JSON.parse(options.body);
+  return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({quality:'estimable',protein:10,carbs:40,fat:5,fiber:7})}]}]}));
+ };
+ const computed=await A.estimatePhoto(photo.jpeg,{key:'synthetic-key',model:'gpt-5.4-mini',fetch});
+ assert.equal(computed.fiber,7);
+ assert.equal(sent.store,false);
+ assert.equal(sent.input.flatMap(x=>x.content).filter(x=>x.type==='input_image').length,1);
+ assert.equal(JSON.stringify(sent).includes(date),false);
+ assert.equal(JSON.stringify(sent).includes(id),false);
+ assert.equal(sent.text.format.strict,true);
+});
+
+function fixture(){
+ const values=new Map();let seq=0;
+ const set=(path,value)=>{const version=++seq;values.set(path,{value:structuredClone(value),version});};
+ const get=path=>values.get(path)?.value;
+ function ref(path){
+  return {path,collection(s){return ref(path+'/'+s);},doc(s){return ref(path+'/'+s);},get(){const v=values.get(path);return Promise.resolve({data:()=>v?.value,updateTime:v?{version:v.version,isEqual:other=>other?.version===v.version}:undefined});}};
+ }
+ const db={collection:name=>ref(name),runTransaction:async fn=>{
+  const ops=[];
+  const ret=await fn({get:r=>r.get(),getAll:(...rs)=>Promise.all(rs.map(r=>r.get())),set:(r,value)=>ops.push(()=>set(r.path,value)),update:(r,patch)=>ops.push(()=>set(r.path,{...get(r.path),...patch}))});
+  ops.forEach(f=>f());return ret;
+ }};
+ const uid='owner',root='users/'+uid,mealPath=root+'/data/performance-meal-'+date+'-'+id;
+ const photoPath=root+'/data/performance-photo-'+date+'-'+id;
+ const jobPath=root+'/nutritionAnalysisRequests/'+revision;
+ set(mealPath,meal);set(photoPath,photo);set(jobPath,{state:'queued',date,id});set(root+'/data/performance-nutrition-analysis-consent',consent);
+ return {db,set,get,uid,jobPath,mealPath,photoPath,now:new Date(date+'T12:00Z')};
+}
+test('a job updates the same meal once and keeps the original photo',async()=>{
+ const x=fixture();let calls=0;
+ const run=()=>W.runPhotoJob({...x,revision,estimatePhoto:async image=>{calls++;assert.equal(image,photo.jpeg);return {protein:10,carbs:45,fat:6,fiber:8};}});
+ await run();await run();
+ assert.equal(calls,1);
+ assert.equal(x.get(x.mealPath).protein,0);
+ assert.equal(x.get(x.mealPath).carbs,45);
+ assert.equal(x.get(x.jobPath).state,'ready');
+ assert.deepEqual(x.get(x.photoPath),photo);
+});
+test('a correction made while the image is being analysed wins',async()=>{
+ const x=fixture();
+ await W.runPhotoJob({...x,revision,estimatePhoto:async()=>{
+  x.set(x.mealPath,{...x.get(x.mealPath),carbs:57,analysis:null});return {carbs:45,fat:6,fiber:8};
+ }});
+ assert.equal(x.get(x.mealPath).carbs,57);
+ assert.equal(x.get(x.mealPath).fat,null);
+ assert.equal(x.get(x.jobPath).state,'cancelled');
+});
+test('the client atomically saves the photo and opt-in job, or saves the meal alone on rule denial',async()=>{
+ const U=require('../nutrition-ui');const writes=[];
+ let rejectJob=false;
+ function ref(path){return {path,collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k)};}
+ const db={collection:ref,batch(){
+  const batch=[];return {set:(r,d)=>batch.push([r.path,structuredClone(d)]),commit:async()=>{
+   if(rejectJob&&batch.some(([p])=>p.includes('/nutritionAnalysisRequests/')))throw Object.assign(Error('no access'),{code:'permission-denied'});
+   writes.push(batch);
+  }};
+ }};
+ const store=U.createStore(db,'docId','owner',()=> 'owner',{analysisEnabled:true,serverTimestamp:()=> 'SERVER_TIME'});
+ const entry={date,id,name:'Test',type:'Petit déjeuner',protein:0};
+ assert.equal((await store.save(entry,photo.jpeg)).analysis,undefined);
+ assert.ok(writes[0].every(([p])=>!p.includes('/nutritionAnalysisRequests/')));
+ const queued=await store.save(entry,photo.jpeg,{analyze:true});
+ assert.equal(queued.analysis.state,'queued');
+ assert.equal(writes[1].length,3);
+ assert.match(writes[1][2][0],new RegExp(queued.photoRevision+'$'));
+ rejectJob=true;
+ assert.equal((await store.save(entry,photo.jpeg,{analyze:true})).analysis.state,'failed');
+ assert.equal(writes[2].length,2);
+});

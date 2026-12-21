@@ -38,6 +38,13 @@
   const planned=SESSION_TYPES.includes(plan),count=Number(boolean(routine))+Number(planned&&boolean(done));
   return result((Number(routine===true)+Number(planned&&done===true))/(planned?2:1),count,planned?2:1);
  }
+ // Les points intermédiaires sont visibles dans Mobilité, mais ne complètent pas le score global.
+ function mobilityKpi(input={}){
+  const final=mobilityScore(input);
+  const completedRoutine=input.routine===true&&SESSION_TYPES.includes(input.plan);
+  if(final.status==='partial'&&completedRoutine)return {points:points(1/2),provisional:true};
+  return {points:final.points,provisional:false};
+ }
  function mentalScore({social,emotion,cognitive}={}){
   const values=[social,emotion,cognitive].filter(boolean);
   return result(values.filter(Boolean).length/3,values.length,3);
@@ -74,14 +81,14 @@
    const [focus,hint]=prompts.find(([key])=>!boolean(mental[key]))||prompts[0];
    return {id:'mental',tab:'mental',label:'Compléter mon suivi mental',hint,focus};
   }
-  const low=KEYS.reduce((a,k)=>p[k].points<p[a].points?k:a,KEYS[0]);
+  // Nutrition is cumulative over the day, not a quality rating or a deficit to make up.
+  const low=['sleep','mobility','mental'].reduce((a,k)=>p[k].points<p[a].points?k:a,'sleep');
   if(p[low].points===25)return {id:'history',label:'Voir ma régularité',hint:'Tes quatre piliers sont renseignés aujourd’hui.'};
   if(low==='sleep')return {id:'sleep-review',tab:'sleep',label:'Voir mon écart de repos',hint:'Retrouve ta nuit et ta sieste dans le même suivi.',focus:'sleep-source'};
-  if(low==='nutrition')return {id:'nutrition-review',tab:'nutrition',label:'Voir mes apports',hint:'Compare les apports déclarés à tes repères, sans chercher à combler le score.'};
   if(low==='mobility')return {id:'mobility-practice',tab:'mobility',label:'Retrouver ma routine',hint:'Vois ce que tu avais prévu et note ce qui a été fait.',focus:'routine'};
   const prompt=inputs.mental?.social===false?'Un message ou un appel à un proche compte.':inputs.mental?.emotion===false?'Prends un moment pour noter une émotion de la journée.':'Quelques pages de lecture ou un pas sur un projet comptent.';
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,mobilityKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });
