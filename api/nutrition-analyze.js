@@ -1,7 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {parsePhoto,mealId,photoId}=require('../nutrition-logic');
-const {estimatePhoto}=require('../functions/openai-photo');
+const {analyzePhoto}=require('../functions/openai-photo');
 
 const origin='https://legeneral.org';
 const project='le-qg-1a6e7';
@@ -61,7 +61,8 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate}){
    if(usable===0)return reply(429,'quota_reached');
    if(usable!==1)return reply(503,'analysis_unavailable');
    const result=await estimate(jpeg);
-   return res.status(200).json({state:result?'ready':'uncertain',revision:b.revision,estimate:result||null});
+   if(!result)return reply(503,'analysis_unavailable');
+   return res.status(200).json({...result,state:result.estimate?'ready':'uncertain',revision:b.revision});
   }catch(_){return reply(503,'analysis_unavailable');}
  };
 }
@@ -110,7 +111,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    if(!r.ok)throw Error();
    return (await r.json()).result;
   },
-  estimate:jpeg=>estimatePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
+  estimate:jpeg=>analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
  });
 }
 module.exports=production();

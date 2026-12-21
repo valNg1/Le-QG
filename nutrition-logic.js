@@ -18,6 +18,12 @@
  function num(v,max,label){if(v==null||v==='')return null;if(!(['number','string'].includes(typeof v))||!String(v).trim())throw Error(label+' : nombre invalide.');
   const n=Number(v);if(!Number.isFinite(n)||n<0||n>max)throw Error(label+' : quantité invalide.');return Math.round(n*10)/10;}
  function defaultMealName(type){return type==='Collation'?'En-cas':type==='Autre'?'Repas':type;}
+ function photoDetail(state,a,keys){
+  if(state==='uncertain'&&['portion_needed','not_recognized'].includes(a.detail))return {detail:a.detail};
+  if(state==='ready'&&keys.length&&a.detail==='standard_portion'&&Number.isFinite(a.portionGrams)&&a.portionGrams>=1&&a.portionGrams<=2000)
+   return {detail:a.detail,portionGrams:Math.round(a.portionGrams*10)/10};
+  return {};
+ }
  function parseMeal(date,id,input={}){
   mealId(date,id);
   const type=input.type||'Autre';if(!TYPES.includes(type))throw Error('Type de repas invalide.');
@@ -31,7 +37,8 @@
    clean.photoRevision=input.photoRevision;
    const a=input.analysis;
    if(a?.revision===clean.photoRevision&&['queued','ready','failed','uncertain','limited','cancelled'].includes(a.state)){
-    clean.analysis={revision:a.revision,state:a.state,keys:CHART_KEYS.filter(k=>Array.isArray(a.keys)&&a.keys.includes(k)&&typeof clean[k]==='number')};
+    const keys=CHART_KEYS.filter(k=>Array.isArray(a.keys)&&a.keys.includes(k)&&typeof clean[k]==='number');
+    clean.analysis={revision:a.revision,state:a.state,keys,...photoDetail(a.state,a,keys)};
    }
   }
   return clean;
@@ -108,7 +115,8 @@
    const v=result.estimate?.[k];
    if(next[k]===null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
   }
-  next.analysis={revision,state:result.state==='ready'&&!keys.length?'uncertain':result.state,keys};
+  const state=result.state==='ready'&&!keys.length?'uncertain':result.state;
+  next.analysis={revision,state,keys,...photoDetail(result.state,result,keys)};
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}

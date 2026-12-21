@@ -42,7 +42,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
   const body=request.postDataJSON();apiCalls.push({body,authorization:request.headers().authorization});
   await resultGate;
-  return route.fulfill({status:200,headers,json:{state:'ready',revision:body.revision,estimate:{protein:11,carbs:45,fat:6,fiber:8}}});
+  return route.fulfill({status:200,headers,json:{state:'ready',revision:body.revision,...(apiCalls.length===1?{detail:'standard_portion',portionGrams:120}:{}),estimate:{protein:11,carbs:45,fat:6,fiber:8}}});
  });
  await page.addInitScript(()=>{
   localStorage.setItem('legeneral_state_v2',JSON.stringify({name:'Test',onboarded:true,tachesPerso:[{id:'p1',title:'Priorité',star:true,done:false}],widgets:{env:true},annivs:[],events:[],mur:[],diner:{},teamIds:[],podcastIds:[]}));
@@ -390,7 +390,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(apiCalls[0].authorization,'Bearer synthetic-browser-token');
  assert.deepEqual(Object.keys(apiCalls[0].body).sort(),['date','id','revision']);
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
- await page.locator('#pn-list').getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
+ await page.locator('#pn-list').getByText('Apports estimés pour une portion standard (env. 120 g) · modifiables',{exact:true}).waitFor();
  const priorPhoto=page.locator('#pn-list .pn-meal').filter({has:page.getByText('Déjeuner',{exact:true})});
  const mealCountBefore=await page.locator('#pn-list .pn-meal').count();
  await priorPhoto.getByRole('button',{name:'Analyser la photo',exact:true}).click();
@@ -415,6 +415,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
+ await page.locator('#pn-list').getByText('Apports estimés pour une portion standard (env. 120 g) · modifiables',{exact:true}).waitFor();
  const energy=page.getByRole('region',{name:'Énergie du jour'});
  await energy.getByText('Estimation partielle', {exact:false}).waitFor();
  const scoreBefore=await page.locator('#lg-detail-score').textContent();

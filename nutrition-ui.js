@@ -11,6 +11,12 @@
  const consentId='performance-nutrition-analysis-consent';
  const energyGoalId='performance-nutrition-energy-goal';
  const analysisLabels={queued:'Photo enregistrée · analyse en cours',ready:'Apports estimés d’après la photo',uncertain:'Photo conservée · estimation impossible',failed:'Photo conservée · analyse indisponible',limited:'Photo conservée · limite d’analyses atteinte',cancelled:'Photo conservée · analyse annulée'};
+ function photoStatus(a){
+  if(a.state==='uncertain'&&a.detail==='portion_needed')return 'Aliment reconnu · portion à préciser';
+  if(a.state==='uncertain'&&a.detail==='not_recognized')return 'Photo conservée · aliment non reconnu';
+  if(a.state==='ready'&&a.detail==='standard_portion')return 'Apports estimés pour une portion standard (env. '+fmt(a.portionGrams)+' g) · modifiables';
+  return analysisLabels[a.state];
+ }
  const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
  function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto}={}){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
@@ -97,7 +103,7 @@
       clean.photoRevision=old.photoRevision;
       if(old.analysis?.state==='ready'){
        const keys=N.CHART_KEYS.filter(k=>old.analysis?.keys?.includes(k)&&old[k]===clean[k]);
-       if(keys.length)clean.analysis={state:'ready',revision:old.photoRevision,keys};
+       if(keys.length)clean.analysis={...old.analysis,state:'ready',revision:old.photoRevision,keys};
       }else if(old.analysis?.revision===old.photoRevision)clean.analysis=old.analysis;
      }
     }else{
@@ -253,7 +259,7 @@
    renderEnergy();
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
-   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${analysisLabels[r.analysis.state]}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${photoStatus(r.analysis)}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
   function renderEnergy(){
    const summary=N.energySummary(rows),zone=readOnly?null:N.energyZone(summary,energyGoal);
