@@ -29,7 +29,8 @@
 <link rel="stylesheet" href="performance.css?v=3.3.88">
 <script src="piliers-logic.js?v=3.4.3"></script>
 <script src="piliers-ui.js?v=3.4.4"></script>
-<link rel="stylesheet" href="piliers.css?v=3.4.3">
+<script src="todo-ui.js?v=3.4.5"></script>
+<link rel="stylesheet" href="piliers.css?v=3.4.5">
 <style>
 .pw-mask-css { -webkit-text-security: disc; text-security: disc; }
 :root {
@@ -608,8 +609,29 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
   <div id="lg-kpis" aria-label="Aujourd’hui">
     <div><small>Date</small><strong id="lg-date"></strong></div>
     <div><small>Météo</small><strong id="lg-weather">—</strong></div>
-    <div><small>Tâches P1 ouvertes</small><strong id="lg-p1">0</strong></div>
+    <button id="lg-todo-open" type="button" aria-haspopup="dialog" aria-controls="lg-todo"><small>Tâches P1 ouvertes</small><strong id="lg-p1">0</strong></button>
   </div>
+  <dialog id="lg-todo" aria-labelledby="lg-todo-title">
+    <button type="button" data-todo-close>Retour à l’accueil</button>
+    <h2 id="lg-todo-title" tabindex="-1">Mes tâches</h2>
+    <p>Les tâches P1 à faire ou en cours restent dans le compteur de l’accueil.</p>
+    <form>
+      <fieldset disabled>
+        <label for="lg-todo-new">Nouvelle tâche</label>
+        <input id="lg-todo-new" name="title" type="text" maxlength="160" placeholder="Ex. préparer la semaine" autocomplete="off" required>
+        <button type="submit">Ajouter</button>
+        <label class="todo-priority"><input name="priority" type="checkbox" checked> Prioritaire (P1)</label>
+      </fieldset>
+    </form>
+    <nav aria-label="Filtrer les tâches">
+      <button type="button" data-todo-filter="p1" aria-pressed="true">P1 ouvertes</button>
+      <button type="button" data-todo-filter="all" aria-pressed="false">Toutes</button>
+      <button type="button" data-todo-filter="done" aria-pressed="false">Terminées</button>
+    </nav>
+    <p data-todo-message role="status" aria-live="polite"></p>
+    <button type="button" data-todo-retry hidden>Réessayer</button>
+    <div data-todo-list role="region" aria-label="Liste des tâches"></div>
+  </dialog>
   <div id="lg-cockpit" data-nutrition-analysis="off"></div>
   <div id="lg-legacy" hidden inert aria-hidden="true">
   <!-- BLOC 1 : MÉTÉO -->
@@ -2234,6 +2256,32 @@ function renderAnnivStrips() {
 // ════════════════════════════════════════════
 let sportsCache = null, podcastsCache = null, airCache = null;
 
+let personalTasksLoad=Promise.resolve(), personalTodo=null;
+function wirePersonalTodo(){
+  if(!window.TodoUI)return;
+  const dialog=document.getElementById("lg-todo"),trigger=document.getElementById("lg-todo-open");
+  const taskDoc=uid=>db.collection("users").doc(uid).collection("data").doc("tachesPerso");
+  const sameSession=uid=>{if(!uid||uid!==eqUid()||!state.groupCode)throw Error("Session terminée.");};
+  const itemsOf=doc=>{
+    if(!doc.exists)return [];
+    const items=doc.data().items;
+    if(!Array.isArray(items))throw Error("Liste indisponible.");
+    return items;
+  };
+  personalTodo=TodoUI.mount({dialog,trigger,
+    canOpen:()=>!!eqUid()&&!!state.groupCode&&(!homeNutrition||homeNutrition.canLeave()),
+    read:async()=>{const uid=eqUid();sameSession(uid);await personalTasksLoad;sameSession(uid);
+      const doc=await taskDoc(uid).get({source:"server"});sameSession(uid);return itemsOf(doc);},
+    mutate:async op=>{const uid=eqUid();sameSession(uid);const ref=taskDoc(uid);
+      const items=await db.runTransaction(async tx=>{const doc=await tx.get(ref);sameSession(uid);
+        const next=TodoUI.change(itemsOf(doc),op);tx.set(ref,{items:next},{merge:true});return next;});
+      sameSession(uid);return items;},
+    onChange:items=>{state.tachesPerso=items;saveState();renderTachesPerso();renderBandeau();},
+  });
+}
+function escapeTaskTitle(text) {
+  const node=document.createElement("span");node.textContent=String(text??"");return node.innerHTML;
+}
 let homeNutrition = null;
 function closeHomeNutrition() {
   homeNutrition?.close();
@@ -4656,7 +4704,8 @@ function toggleTachePerso(id) {
   const t = (state.tachesPerso||[]).find(x=>x.id===id);
   if (!t) return;
   t.done = !t.done;
-  if (t.done) t.doneAt = Date.now();
+  t.status=t.done?"done":"todo";
+  if (t.done) t.doneAt = Date.now();else delete t.doneAt;
   saveState(); syncTachesToFirestore(); renderTachesPerso(); renderBandeau();
 }
 
@@ -4688,7 +4737,7 @@ function renderTachesPerso() {
   const renderItem = t => `<div class="tache-item${t.done?" done":""}">
     <div class="tache-check" data-tp-check="${t.id}">${t.done?"✓":""}</div>
     <div class="tache-content">
-      <div class="tache-title">${t.title}</div>
+      <div class="tache-title">${escapeTaskTitle(t.title)}</div>
       ${t.date?`<div class="tache-meta">📅 ${new Date(t.date+"T00:00:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})}</div>`:""}
     </div>
     <span class="tache-star" data-tp-star="${t.id}">${t.star?"⭐":"☆"}</span>
@@ -4718,7 +4767,7 @@ function syncTachesToFirestore() {
   if (!firebaseReady) return;
   const uid = firebase.auth()?.currentUser?.uid;
   if (!uid) return;
-  db.collection("users").doc(uid).collection("data").doc("tachesPerso")
+  return db.collection("users").doc(uid).collection("data").doc("tachesPerso")
     .set({ items: state.tachesPerso || [] })
     .catch(e => console.log("syncTachesToFirestore error:", e.message));
 }
@@ -4733,6 +4782,7 @@ async function loadTachesFromFirestore() {
   if (!uid) return;
   try {
     const doc = await db.collection("users").doc(uid).collection("data").doc("tachesPerso").get();
+    if (uid!==eqUid())return;
     if (doc.exists) {
       state.tachesPerso = doc.data().items || [];
       saveState();
@@ -4742,7 +4792,7 @@ async function loadTachesFromFirestore() {
       // Premier passage après ce correctif : rien sur le serveur mais
       // des tâches locales existent encore -> on les envoie une fois
       // pour amorcer la sauvegarde serveur.
-      syncTachesToFirestore();
+      await syncTachesToFirestore();
     }
   } catch (e) {
     console.log("loadTachesFromFirestore error:", e.message);
@@ -4790,7 +4840,7 @@ function renderBandeau() {
       html += `<div class="bandeau-item bandeau-tache" style="margin-bottom:5px;">
         <div class="tache-check" style="width:22px;height:22px;border:2px solid var(--blue);border-radius:50%;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;" data-quick-check="${t.id}"></div>
         <div style="flex:1;min-width:0;">
-          <div class="bandeau-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.title}</div>
+          <div class="bandeau-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeTaskTitle(t.title)}</div>
           ${dateStr?`<div class="bandeau-sub">${dateStr}</div>`:""}
         </div>
         <span style="font-size:16px;">⭐</span>
@@ -5698,7 +5748,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.4";
+const APP_VERSION = "3.4.5";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5728,7 +5778,7 @@ function proceedAfterAuth() {
   updateHeader();
   setInterval(updateHeader, 60000);
   syncMyMemberProfile();
-  loadTachesFromFirestore();
+  personalTasksLoad=loadTachesFromFirestore();
   // Demande au navigateur de classer le stockage du site comme
   // "persistant" plutôt que "temporaire" — réduit (sans l'éliminer
   // totalement) le risque qu'iOS/Safari efface la session de connexion
@@ -6002,6 +6052,7 @@ function wireJoinHouseholdForm() {
 // rejoué manuellement après avoir envoyé une demande ou traité une
 // approbation.
 async function handleAuthStateChange(user) {
+  personalTodo?.close();
   closeHomeNutrition();
   window.PerformanceUI?.close();
   stopEquilibre();
@@ -6076,6 +6127,7 @@ async function handleAuthStateChange(user) {
 document.addEventListener("DOMContentLoaded", function() {
   initFirebase();
   wireLoginForm();
+  wirePersonalTodo();
   wireJoinHouseholdForm();
   firebase.auth().onAuthStateChanged(handleAuthStateChange);
 });

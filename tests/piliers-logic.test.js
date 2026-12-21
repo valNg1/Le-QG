@@ -183,3 +183,24 @@ test('les seules actions listées correspondent aux choses restant à faire',()=
  assert.ok(empty.some(a=>a.id==='routine')&&empty.some(a=>a.id==='session-plan'));
  assert.deepEqual(P.remainingActions({sleep:input.sleep,mobility:{routine:true,plan:'endurance',done:true},mental:{social:true,emotion:true,cognitive:true}}),[]);
 });
+
+test('la To Do lit les anciennes tâches sans migration et le compteur garde les P1 en cours',()=>{
+ const Todo=require('../todo-ui');
+ const tasks=[{id:1,title:'Tâche existante',star:true,done:false,date:'2026-12-24'},{id:2,title:'Terminée',done:true}];
+ assert.deepEqual(tasks.map(Todo.statusOf),['todo','done']);
+ const working=Todo.change(tasks,{kind:'status',id:1,status:'doing'},123);
+ assert.equal(working[0].date,'2026-12-24');
+ assert.equal(P.openP1(working),1);
+ const completed=Todo.change(working,{kind:'status',id:1,status:'done'},456);
+ assert.equal(completed[0].doneAt,456);
+ assert.equal(P.openP1(completed),0);
+ const reopened=Todo.change(completed,{kind:'status',id:1,status:'todo'},459);
+ assert.equal(P.openP1(reopened),1);
+ assert.equal(reopened[0].doneAt,undefined);
+ assert.equal(tasks[0].status,undefined);
+ const withNew=Todo.change(reopened,{kind:'add',title:'  Nouvelle tâche  ',star:false},2);
+ assert.equal(withNew.at(-1).title,'Nouvelle tâche');
+ assert.equal(withNew.at(-1).id,3);
+ assert.equal(P.openP1(withNew),1);
+ assert.throws(()=>Todo.change(withNew,{kind:'status',id:100,status:'done'}),/plus disponible/);
+});
