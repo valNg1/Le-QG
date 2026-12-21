@@ -105,7 +105,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    const key='le-general:nutrition:v1:',day=new Date(now()).toISOString().slice(0,10),user=digest(uid);
    const r=await fetcher(safeRedisUrl(),{method:'POST',
     headers:{...headers,Authorization:'Bearer '+redisToken()},
-    body:JSON.stringify(['EVAL',quotaScript,3,key+'global:'+day,key+'user:'+day+':'+user,key+'revision:'+user+':'+revision,20,5]),
+    body:JSON.stringify(['EVAL',quotaScript,3,key+'global:'+day,key+'user:'+day+':'+user,key+'revision:'+user+':'+revision,40,10]),
     redirect:'error',signal:AbortSignal.timeout(3500)});
    if(!r.ok)throw Error();
    return (await r.json()).result;
