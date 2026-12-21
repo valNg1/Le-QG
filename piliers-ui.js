@@ -44,6 +44,7 @@
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let previousScores=null;
+  let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutritionApi=el.dataset.nutritionApi;
   const analyzePhoto=nutritionApi==='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze'?async input=>{
@@ -172,7 +173,8 @@
     const interim=hasScore&&(display.provisional===true||k==='nutrition'&&display.status==='partial');
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
     const status=loading||failed?'—':interim?(k==='mobility'?(row.mobility?.routine===true?'Routine enregistrée':'Séance enregistrée'):'Provisoire'):hasScore?(k==='nutrition'?'Repas notés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${fmt(score)}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}</span></button>`;
+    const energy=k==='nutrition'&&!loading&&!failed?`<span class="lg-tile-energy" data-lg-energy title="${nutritionEnergy.partial?'Estimation partielle des apports du jour':'Énergie estimée des repas renseignés'}"><span>${nutritionEnergy.total===null?'— kcal':'≈ '+fmt(nutritionEnergy.total)+' kcal'}</span>${nutritionEnergy.total!==null&&nutritionEnergy.partial?'<small>Partiel</small>':''}</span>`:'';
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${fmt(score)}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}${energy}</span></button>`;
    }).join('')}</div>`;
   }
   const icons={
@@ -269,6 +271,9 @@
     const value={progress:P.nutritionProgress(N.totals(meals),reference),reference,mealPlan:P.nutritionMealPlan(meals,reference)};
     const hasInput=meals.some(row=>N.CHART_KEYS.some(k=>typeof row[k]==='number'));
     const previous=today().nutrition;
+    const energy=N.energySummary(meals);
+    const changedEnergy=energy.total!==nutritionEnergy.total||energy.partial!==nutritionEnergy.partial;
+    nutritionEnergy=energy;
     const changedCount=nutritionCount!==meals.length;
     nutritionCount=meals.length;
     const shouldKeep=persist||hasInput||previous;
@@ -277,7 +282,7 @@
     if(changed&&!loading)updateMealPoints();
     const node=el.querySelector('#lg-detail-score');
     if(node&&tab==='nutrition'&&selected===date){const s=P.cockpitScore(today()).pillars.nutrition;node.textContent=scoreLine(s);const p=el.querySelector('[data-lg-entry-progress]');if(p)p.textContent=progressLabel(tab,s,today());}
-    if(tab==='home'&&!loading&&(changed||changedCount))render();
+    if(tab==='home'&&!loading&&(changed||changedCount||changedEnergy))render();
     // La sauvegarde du score dérivé ne doit jamais bloquer la lecture des repas.
     if(changed)void dayRef().set({nutrition:value},{merge:true}).catch(()=>{if(valid()&&current===request)message('Repas disponibles ; synchronisation du score indisponible.');});
    }catch(_){if(valid()&&current===request)message('Impossible de synchroniser le suivi nutrition. Tes repas restent dans le journal.');}

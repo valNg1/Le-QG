@@ -199,7 +199,7 @@
     <section class="pn-chart" aria-label="Énergie du jour">
       <div id="pn-energy" aria-live="polite"></div>
       ${readOnly?'':`<details class="pn-references" id="pn-energy-settings"><summary>Ma zone calorique (facultative)</summary>
-        <p class="pd-help">Choisis ta propre fourchette. L’objectif et le poids de forme sont des repères personnels : ils ne calculent pas une cible et ne changent pas le score Nutrition.</p>
+        <p class="pd-help">Le bas et le haut de la zone sont les deux bornes de ta fourchette quotidienne en kcal. Si tu n’as pas encore de repère, laisse les deux champs vides : tes kcal restent visibles. Le poids de forme et l’objectif ne changent pas le score Nutrition.</p>
         <div class="pd-columns">
           <label>Objectif<select id="pn-energy-objective" aria-label="Objectif"><option value="">Non renseigné</option>${Object.entries(N.ENERGY_OBJECTIVES).map(([v,label])=>`<option value="${v}">${esc(label)}</option>`).join('')}</select></label>
           <label>Poids de forme (kg)<input id="pn-energy-weight" type="number" step="0.1" min="0.1" max="500" inputmode="decimal" placeholder="Facultatif"></label>

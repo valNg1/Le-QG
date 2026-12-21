@@ -164,6 +164,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
 
  const dietCard=page.locator('.lg-tile.nutrition');
+ await dietCard.locator('[data-lg-energy]').getByText(/795 kcal/).waitFor();
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
@@ -417,6 +418,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await energy.getByText(/Ta zone : .*kcal\/j/).waitFor();
  await energy.getByText('Ma zone calorique (facultative)',{exact:true}).click();
  assert.equal(await energy.getByLabel('Poids de forme (kg)',{exact:true}).inputValue(),'73');
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ await dietCard.locator('[data-lg-energy]').getByText(/1\s?383 kcal/).waitFor();
+ assert.equal(await dietCard.locator('[data-lg-energy]').getByText('Partiel',{exact:true}).count(),1);
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });
