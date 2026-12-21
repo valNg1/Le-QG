@@ -197,10 +197,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('select[name=routine]').selectOption('yes');
  await page.locator('select[name=plan]').selectOption('endurance');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('À compléter',{exact:true}).waitFor();
- await page.getByText('Routine enregistrée : faite. Séance d’endurance à renseigner pour calculer le score.',{exact:true}).waitFor();
+ await page.getByText('13 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.getByText('Routine enregistrée : faite. Séance d’endurance à renseigner pour finaliser le score.',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  await page.locator('.lg-tile.mobility').getByText('Routine enregistrée',{exact:true}).waitFor();
+ assert.match(await page.locator('.lg-tile.mobility').innerText(),/13\/25/);
+ await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
+ await page.getByText('2 / 4 piliers renseignés',{exact:true}).waitFor();
+
  await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
  await page.locator('[name=done]').selectOption('yes');

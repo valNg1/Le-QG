@@ -17,7 +17,7 @@
  function progressLabel(kind,score,row){
   if(kind==='mobility'&&score.status==='partial'){
    const m=row.mobility||{};
-   if(isAnswered(m.routine))return 'Routine enregistrée : '+(m.routine?'faite':'non faite')+'. Séance '+(plannedSession[m.plan]||'prévue')+' à renseigner pour calculer le score.';
+   if(isAnswered(m.routine))return 'Routine enregistrée : '+(m.routine?'faite':'non faite')+'. Séance '+(plannedSession[m.plan]||'prévue')+' à renseigner pour finaliser le score.';
    if(isAnswered(m.done))return 'Séance enregistrée. Renseigne aussi la routine pour calculer le score.';
   }
   if(kind==='mental'&&score.status==='partial'){
@@ -147,10 +147,12 @@
   const bubbleSize=points=>Math.round(44+32*Math.sqrt((points??0)/25));
   function quadrant(pillars,gauge,prior,row){
    return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${gauge}${P.KEYS.map(k=>{
-    const item=pillars[k],hasScore=!loading&&!failed&&item.points!==null,score=hasScore?item.points:null;
+    const item=pillars[k], display=k==='mobility'?P.mobilityKpi(row.mobility):item;
+    const hasScore=!loading&&!failed&&display.points!==null,score=hasScore?display.points:null;
+    const interim=hasScore&&display.provisional===true;
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
-    const status=loading||failed?'—':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status">${status}</span></button>`;
+    const status=loading||failed?'—':interim?'Routine enregistrée':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim?'<small class="lg-mobility-provisional">Provisoire</small>':''}</span></button>`;
    }).join('')}</div>`;
   }
   const icons={
@@ -169,7 +171,7 @@
    const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':d.completed<4?'Provisoire':'Complet';
    const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
    const prior=previousScores;
-   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,d.pillars[k].points]))};
+   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,k==='mobility'?P.mobilityKpi(row.mobility).points:d.pillars[k].points]))};
    const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:null,prior?.global)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
    <div class="lg-hero-text"><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}</div></div>`;
    return `<header class="lg-title"><h2>Performance durable</h2>
@@ -184,7 +186,9 @@
    ${period==='week'?`<p class="lg-week-note">Semaine en cours : <strong>${totals.total===null?'aucun score':totals.total+' / '+totals.possible+' points calculables'}</strong></p>`:''}<label class="lg-metric-select">Série du graphique<select data-lg-metric>${[['global','Score global'],...P.KEYS.map(k=>[k,titles[k]])].map(([key,title])=>`<option value="${key}"${metric===key?' selected':''}>${title}</option>`).join('')}</select></label>${chart(buckets)}`}</section>`;
   }
   function detail(){
-   const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{}, detailScore=loading||failed?'—':scoreLine(score);
+   const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
+   const kpi=tab==='mobility'&&P.mobilityKpi(m);
+   const detailScore=loading||failed?'—':kpi?.provisional?kpi.points+' / 25 · Provisoire':scoreLine(score);
    const progress=loading||failed?'':progressLabel(tab,score,a);
    const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:

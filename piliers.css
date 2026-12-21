@@ -159,3 +159,4 @@ body.lg-at-home .member-chip{min-height:44px}
 }
 #lg-cockpit .lg-entry-progress{margin:6px 0;padding:8px 10px;border-radius:8px;background:#232c34;color:#dfe9e8;font-size:13px}
 #lg-cockpit .lg-entry-progress:empty{display:none}
+#lg-cockpit .lg-mobility-provisional{display:block;color:#f0bb78;line-height:1.15;font-size:inherit}

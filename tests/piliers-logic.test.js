@@ -109,3 +109,14 @@ test('les apports en cours de journée ne deviennent pas une contre-performance'
  const withRoutine={...inputs,mobility:{routine:false}};
  assert.equal(P.nextAction(P.dayScore(withRoutine),withRoutine).id,'mobility-practice');
 });
+
+test('la routine donne des points intermédiaires sans attribuer zéro à une séance inconnue',()=>{
+ const routine={routine:true,plan:'endurance',done:null};
+ assert.deepEqual(P.mobilityKpi(routine),{points:13,provisional:true});
+ assert.equal(P.dayScore({mobility:routine}).pillars.mobility.points,null);
+ assert.equal(P.dayScore({mobility:routine}).possible,0);
+ assert.deepEqual(P.mobilityKpi({routine:true}),{points:25,provisional:false});
+ assert.deepEqual(P.mobilityKpi({...routine,done:true}),{points:25,provisional:false});
+ assert.deepEqual(P.mobilityKpi({...routine,done:false}),{points:13,provisional:false});
+ assert.deepEqual(P.mobilityKpi({}),{points:null,provisional:false});
+});

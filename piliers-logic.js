@@ -38,6 +38,13 @@
   const planned=SESSION_TYPES.includes(plan),count=Number(boolean(routine))+Number(planned&&boolean(done));
   return result((Number(routine===true)+Number(planned&&done===true))/(planned?2:1),count,planned?2:1);
  }
+ // Les points intermédiaires sont visibles dans Mobilité, mais ne complètent pas le score global.
+ function mobilityKpi(input={}){
+  const final=mobilityScore(input);
+  const completedRoutine=input.routine===true&&SESSION_TYPES.includes(input.plan);
+  if(final.status==='partial'&&completedRoutine)return {points:points(1/2),provisional:true};
+  return {points:final.points,provisional:false};
+ }
  function mentalScore({social,emotion,cognitive}={}){
   const values=[social,emotion,cognitive].filter(boolean);
   return result(values.filter(Boolean).length/3,values.length,3);
@@ -83,5 +90,5 @@
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,mobilityKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });
