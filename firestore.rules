@@ -58,6 +58,26 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
 
+      // File privée : seule la création d'une demande consentie est publique côté client.
+      match /nutritionAnalysisRequests/{revision} {
+        function item(key) {
+          return getAfter(/databases/$(database)/documents/users/$(uid)/data/$(key)).data;
+        }
+        allow create: if request.auth != null && request.auth.uid == uid &&
+          revision.matches('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') &&
+          request.resource.data.keys().hasOnly(['date','id','state','createdAt']) &&
+          request.resource.data.state == 'queued' &&
+          request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+          request.resource.data.id.matches('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') &&
+          request.resource.data.createdAt == request.time &&
+          item('performance-nutrition-analysis-consent').enabled == true &&
+          item('performance-nutrition-analysis-consent').provider == 'openai' &&
+          item('performance-nutrition-analysis-consent').version == 1 &&
+          item('performance-meal-' + request.resource.data.date + '-' + request.resource.data.id).photoRevision == revision &&
+          item('performance-photo-' + request.resource.data.date + '-' + request.resource.data.id).revision == revision;
+        allow get, delete: if request.auth != null && request.auth.uid == uid;
+      }
+
       // ─── Santé & Équilibre : données STRICTEMENT personnelles ──────
       // Aucune règle ne donne accès à quelqu'un d'autre que le titulaire
       // (uid du chemin == auth.uid) : ni membre du foyer, ni admin, ni

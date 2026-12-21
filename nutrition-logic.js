@@ -24,13 +24,21 @@
   const type=input.type||'Autre';if(!TYPES.includes(type))throw Error('Type de repas invalide.');
   const source=input.source||'unknown';if(!['label','estimate','unknown'].includes(source))throw Error('Source invalide.');
   const notes=input.notes??'';if(typeof notes!=='string'||notes.length>500)throw Error('Note trop longue.');
-  return {date,id,name,type,source,notes:notes.trim(),...Object.fromEntries(Object.entries(FIELDS).map(([k,[label,_,max]])=>[k,num(input[k],max,label)])),hasPhoto:input.hasPhoto===true};
+  const clean={date,id,name,type,source,notes:notes.trim(),...Object.fromEntries(Object.entries(FIELDS).map(([k,[label,_,max]])=>[k,num(input[k],max,label)])),hasPhoto:input.hasPhoto===true};
+  if(clean.hasPhoto&&typeof input.photoRevision==='string'&&idPattern.test(input.photoRevision)){
+   clean.photoRevision=input.photoRevision;
+   const a=input.analysis;
+   if(a?.revision===clean.photoRevision&&['queued','ready','failed','uncertain','limited','cancelled'].includes(a.state)){
+    clean.analysis={revision:a.revision,state:a.state,keys:CHART_KEYS.filter(k=>Array.isArray(a.keys)&&a.keys.includes(k)&&typeof clean[k]==='number')};
+   }
+  }
+  return clean;
  }
  function readMeal(date,id,row){if(!row||row.date!==date||row.id!==id)return null;try{return parseMeal(date,id,row);}catch(_){return null;}}
  function totals(rows){
   return Object.fromEntries(Object.keys(FIELDS).map(k=>{
    const known=rows.filter(r=>typeof r[k]==='number'&&Number.isFinite(r[k]));
-   return [k,{total:known.length?Math.round(known.reduce((a,r)=>a+r[k],0)*10)/10:null,count:known.length,estimated:known.filter(r=>r.source==='estimate').length}];
+   return [k,{total:known.length?Math.round(known.reduce((a,r)=>a+r[k],0)*10)/10:null,count:known.length,estimated:known.filter(r=>r.source==='estimate'||r.analysis?.keys.includes(k)).length}];
   }));
  }
 

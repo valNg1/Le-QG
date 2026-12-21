@@ -7,7 +7,7 @@ const {chromium,devices}=require('playwright');
 
 test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
- assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
+ assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"(?: data-nutrition-analysis="off")?><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
  assert.doesNotMatch(html,/Transports IDF|transport-card/);
  assert.doesNotMatch(html,/Autres outils du Général/);
  assert.doesNotMatch(html,/tdf2026\.html|module-tdf_mod|id:\s*"tdf"|tdf:true/);
@@ -22,7 +22,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   if(!/^[a-z0-9._-]+$/i.test(file)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
   const mime=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'application/octet-stream';
   res.setHeader('content-type',mime+'; charset=utf-8');
-  return res.end(fs.readFileSync(file));
+  return res.end(file==='index.html'?fs.readFileSync(file,'utf8').replace('data-nutrition-analysis="off"','data-nutrition-analysis="on"'):fs.readFileSync(file));
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>server.close());
@@ -42,7 +42,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const meals=new Map(), journal=new Map();
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
-  const referenceWatchers=new Set(), sleepWatchers=new Set(), imported=new Map();
+  const referenceWatchers=new Set(), sleepWatchers=new Set(), mealWatchers=new Set(), imported=new Map();
+  let consent=false;
+  window.completePhotoAnalysis=()=>{const found=[...meals].find(([,m])=>m.analysis?.state==='queued');if(!found)throw Error('Missing queued meal');const [key,m]=found;meals.set(key,{...m,protein:11,carbs:45,fat:6,fiber:8,analysis:{...m.analysis,state:'ready',keys:['protein','carbs','fat','fiber']}});mealWatchers.forEach(f=>f(list([])));};
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
   const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
   window.syncNight=()=>{imported.set(day(),{night:420,target:480});notifySleep();};
@@ -54,10 +56,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
+     if(path===base+'performance-nutrition-analysis-consent')return snap('',{enabled:consent,provider:'openai',version:1});
      if(path===base+'performance-nutrition-reference')return snap('',{mode:referenceMode});
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
@@ -251,6 +254,23 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Import supprimé.',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'400');
 
+ await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.locator('#pn-analysis-settings summary').click();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Activer l’analyse automatique',exact:true}).click();
+ await page.getByText('Analyse activée pour les prochaines photos.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Prendre une photo',exact:false}).click();
+ const [analysisChooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Petit-déjeuner',exact:true}).click()]);
+ await analysisChooser.setFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await page.getByAltText('Photo du repas sélectionnée').waitFor();
+ await page.getByRole('button',{name:'Enregistrer le repas'}).click();
+ await page.getByText('Photo enregistrée · analyse en cours.',{exact:true}).waitFor();
+ const jobs=await page.evaluate(()=>saved.filter(x=>x.path.includes('/nutritionAnalysisRequests/')));
+ assert.equal(jobs.length,1);
+ await page.evaluate(()=>window.completePhotoAnalysis());
+ await page.getByText('Analyse terminée · graphique actualisé.',{exact:true}).waitFor();
+ await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
+ await page.locator('#pn-list').getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });

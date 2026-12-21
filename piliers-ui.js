@@ -21,7 +21,7 @@
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
-  const nutrition=U.createStore(db,documentId,uid,getUid);
+  const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:el.dataset.nutritionAnalysis==='on',serverTimestamp:()=>window.firebase.firestore.FieldValue.serverTimestamp()});
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};
