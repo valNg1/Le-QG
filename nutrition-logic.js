@@ -107,18 +107,25 @@
   const ticks=Array.from({length:Math.round(max/step)+1},(_,i)=>Math.round(i*step*100)/100);
   return {bars,unit:ref?'%':'g',target:ref?100:null,max,ticks};
  }
+ const estimateMax={protein:250,carbs:400,fat:250,fiber:100};
+ function textSuggestion(draft,estimate){
+  return Object.fromEntries(CHART_KEYS.filter(k=>{
+   const v=estimate?.[k];
+   return (draft[k]===null||draft[k]==='')&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k];
+  }).map(k=>[k,Math.round(estimate[k]*10)/10]));
+ }
  function applyPhotoAnalysis(row,revision,result){
   if(!row?.hasPhoto||row.photoRevision!==revision||row.analysis?.state!=='queued'||row.analysis.revision!==revision||result?.revision!==revision)return null;
   if(!['ready','uncertain','failed','limited','cancelled'].includes(result.state))return null;
-  const next={...row},keys=[],max={protein:250,carbs:400,fat:250,fiber:100};
+  const next={...row},keys=[];
   if(result.state==='ready')for(const k of CHART_KEYS){
    const v=result.estimate?.[k];
-   if(next[k]===null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
+   if(next[k]===null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
   }
   const state=result.state==='ready'&&!keys.length?'uncertain':result.state;
   next.analysis={revision,state,keys,...photoDetail(result.state,result,keys)};
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,textSuggestion,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
 });

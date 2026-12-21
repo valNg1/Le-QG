@@ -85,3 +85,35 @@ test('les apports d’une portion standard préservent les valeurs saisies et le
  assert.deepEqual(N.readMeal(d,id,next).analysis,next.analysis);
  assert.equal(N.totals([next]).fat.estimated,1);
 });
+
+test('une estimation texte authentifiée utilise le plafond commun sans lire le journal',async()=>{
+ const {makeEndpoint}=require('../api/nutrition-analyze');
+ const calls=[];
+ let quota=1;
+ const userText='Cappuccino, 150 ml, lait entier, sans sucre';
+ const estimator=makeEndpoint({ready:()=>true,now:Date.now,authenticate:async token=>token==='valid-session'?'tester':null,
+  read:()=>assert.fail('pas de lecture Firestore pour le texte'),
+  reserve:async(...args)=>{calls.push(args);return quota;},
+  estimateText:async text=>{calls.push(text);return {estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}};}
+ });
+ const req={method:'POST',headers:{origin:'https://legeneral.org','content-type':'application/json',authorization:'Bearer valid-session'},body:{mode:'text',requestId:revision,description:userText,share:true}};
+ const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+ await estimator(req,res);assert.equal(res.code,200);
+ assert.deepEqual(res.body,{state:'ready',estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}});
+ assert.deepEqual(calls,[['tester','text:'+revision],userText]);
+ for(const body of [{...req.body,share:false},{...req.body,notes:'private'},{...req.body,description:'x'.repeat(161)}]){
+  await estimator({...req,body},res);assert.equal(res.code,400);
+ }
+ await estimator({...req,headers:{...req.headers,authorization:'Bearer wrong'}},res);assert.equal(res.code,401);
+ quota=0;
+ await estimator(req,res);assert.equal(res.code,429);
+ assert.equal(calls.filter(x=>x===userText).length,1);
+});
+
+test('la suggestion texte remplit uniquement les champs vides et ne modifie pas le brouillon',()=>{
+ const draft={protein:'0',carbs:'',fat:'1.2',fiber:''};
+ const proposal=N.textSuggestion(draft,{protein:4.5,carbs:5.8,fat:4.2,fiber:0,water:150,other:99});
+ assert.deepEqual(proposal,{carbs:5.8,fiber:0});
+ assert.deepEqual(draft,{protein:'0',carbs:'',fat:'1.2',fiber:''});
+ assert.deepEqual(N.textSuggestion({fat:''},{fat:-1,protein:1000}),{});
+});

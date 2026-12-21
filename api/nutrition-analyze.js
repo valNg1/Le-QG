@@ -1,7 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {parsePhoto,mealId,photoId}=require('../nutrition-logic');
-const {analyzePhoto}=require('../functions/openai-photo');
+const {analyzePhoto,analyzeText}=require('../functions/openai-photo');
 
 const origin='https://legeneral.org';
 const project='le-qg-1a6e7';
@@ -16,7 +16,7 @@ const quotaScript=[
 const digest=text=>createHash('sha256').update(text).digest('hex');
 const consentDoc='performance-nutrition-analysis-consent';
 
-function makeEndpoint({ready,now,authenticate,read,reserve,estimate}){
+function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText}){
  return async function endpoint(req,res){
   const reply=(status,error)=>res.status(status).json({error});
   res.setHeader('Cache-Control','no-store');
@@ -32,17 +32,35 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate}){
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return reply(415,'unsupported_type');
   if(!ready())return reply(503,'analysis_unavailable');
   const b=req.body;
-  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==3||
-    typeof b.id!=='string'||!uuid.test(b.id)||typeof b.revision!=='string'||!uuid.test(b.revision)||
-    typeof b.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.date))return reply(400,'invalid_request');
-  let mealKey,photoKey;
-  try { mealKey=mealId(b.date,b.id);photoKey=photoId(b.date,b.id); }
-  catch(_) { return reply(400,'invalid_request'); }
+  if(!b||typeof b!=='object'||Array.isArray(b))return reply(400,'invalid_request');
+  const textMode=b.mode==='text';
+  let mealKey,photoKey,description;
+  if(textMode){
+   if(Object.keys(b).length!==4||b.share!==true||typeof b.requestId!=='string'||!uuid.test(b.requestId)||
+     typeof b.description!=='string'||b.description.length>160)return reply(400,'invalid_request');
+   description=b.description.trim();
+   if(description.length<2||/[\x00-\x1f\x7f]/.test(description))return reply(400,'invalid_request');
+  }else{
+   if(Object.keys(b).length!==3||typeof b.id!=='string'||!uuid.test(b.id)||
+     typeof b.revision!=='string'||!uuid.test(b.revision)||typeof b.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.date))return reply(400,'invalid_request');
+   try{mealKey=mealId(b.date,b.id);photoKey=photoId(b.date,b.id);}
+   catch(_){return reply(400,'invalid_request');}
+  }
   const token=/^Bearer ([\w.-]{1,8192})$/.exec(req.headers.authorization||'')?.[1];
   if(!token)return reply(401,'authentication_required');
   try{
    const uid=await authenticate(token);
    if(!uid)return reply(401,'authentication_required');
+   if(textMode){
+    if(!estimateText)return reply(503,'analysis_unavailable');
+    const usable=await reserve(uid,'text:'+b.requestId);
+    if(usable===-1)return reply(409,'already_processed');
+    if(usable===0)return reply(429,'quota_reached');
+    if(usable!==1)return reply(503,'analysis_unavailable');
+    const result=await estimateText(description);
+    if(!result)return reply(503,'analysis_unavailable');
+    return res.status(200).json({...result,state:result.estimate?'ready':'uncertain'});
+   }
    const consent=await read(token,uid,consentDoc);
    if(consent?.enabled!==true||consent.provider!=='openai'||consent.version!==1)return reply(409,'consent_required');
    const meal=await read(token,uid,mealKey);
@@ -111,6 +129,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    if(!r.ok)throw Error();
    return (await r.json()).result;
   },
+  estimateText:description=>analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
   estimate:jpeg=>analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
  });
 }

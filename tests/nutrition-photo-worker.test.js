@@ -121,3 +121,16 @@ test('la reconnaissance sans portion est distincte d’une image non reconnue ou
  const fetch=async()=>Response.json({status:'incomplete',output:[]});
  assert.equal(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch}),null);
 });
+
+test('OpenAI reçoit uniquement la description saisie pour une estimation texte',async()=>{
+ let request;
+ const fetch=async(url,options)=>{
+  request=JSON.parse(options.body);
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({quality:'estimable',portionGrams:null,protein:4.5,carbs:5.8,fat:4.2,fiber:0})}]}]});
+ };
+ const description='Cappuccino, 150 ml, lait entier, sans sucre';
+ assert.deepEqual(await A.analyzeText(description,{key:'synthetic',model:'synthetic',fetch}),{estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}});
+ assert.deepEqual(request.input,[{role:'user',content:[{type:'input_text',text:description}]}]);
+ assert.equal(request.store,false);
+ assert.equal(request.text.format.strict,true);
+});
