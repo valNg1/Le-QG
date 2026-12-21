@@ -174,3 +174,27 @@ body.lg-at-home .member-chip{min-height:44px}
 #lg-cockpit .lg-meal-breakdown li span{display:block;margin-left:4px}
 #lg-cockpit .lg-bubble.nutrition strong,#lg-cockpit .nutrition .lg-bubble strong{font-size:clamp(12px,4.2vw,18px)}
 #lg-cockpit .lg-gauge strong{font-size:clamp(23px,7vw,39px)}
+
+#lg-kpis button{cursor:pointer;border-color:#58736b}
+#lg-kpis button:hover,#lg-kpis button:focus-visible{border-color:#9ce3bf;outline-offset:2px}
+#lg-kpis button strong{color:#afe4cb}
+#lg-todo{position:fixed;inset:0;width:min(100%,630px);max-width:100%;max-height:min(90dvh,780px);margin:auto;padding:17px;border-radius:20px;border:1px solid #40504d;background:#131819;color:#edf4ee;box-sizing:border-box;overflow:auto;font:inherit}
+#lg-todo::backdrop{background:#07090cbe}
+#lg-todo h2{margin:8px 0 2px}
+#lg-todo p{font-size:13px;margin:6px 0}
+#lg-todo button,#lg-todo input:not([type=checkbox]),#lg-todo select{font:inherit;min-height:44px;background:#232c2e;border:1px solid #596663;color:#eef6f1;border-radius:9px;padding:8px;max-width:100%;box-sizing:border-box}
+#lg-todo button{cursor:pointer}
+#lg-todo button:hover,#lg-todo button[aria-pressed=true]{background:#356052}
+#lg-todo form{margin:10px 0}
+#lg-todo fieldset{margin:0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:1fr auto;gap:6px}
+#lg-todo label:not(.todo-priority){grid-column:1/-1;font-size:13px}
+#lg-todo input[type=text]{min-width:0;width:100%}
+#lg-todo .todo-priority{grid-column:1/-1;min-height:44px;display:flex;align-items:center;gap:6px;font-size:13px}
+#lg-todo nav{display:flex;gap:5px;flex-wrap:wrap}
+#lg-todo nav button{font-size:12px}
+#lg-todo .todo-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;padding:8px 0;border-bottom:1px solid #374744}
+#lg-todo .todo-row strong{overflow-wrap:anywhere}
+#lg-todo .todo-row small{grid-column:1;color:#b1c9bc}
+#lg-todo .todo-row select{grid-column:2;grid-row:1/3;min-width:92px}
+#lg-todo .todo-error{color:#ffbfb9}
+@media(max-width:500px){#lg-todo{width:100%;height:100%;max-height:100dvh;border-radius:0;padding:14px 14px max(16px,env(safe-area-inset-bottom))}}

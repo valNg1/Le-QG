@@ -38,6 +38,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const day=()=>window.HealthLogic.lastDays(new Date(),1)[0];
   const id='00000000-0000-0000-0000-000000000001';
   const base='users/fake-user/data/';
+  let tasks=JSON.parse(sessionStorage.getItem('uat-tasks')||'[{"id":"p1","title":"Priorité","star":true,"done":false}]');
+  const saveTasks=items=>{tasks=items;sessionStorage.setItem('uat-tasks',JSON.stringify(items));};
   const yesterday=()=>HealthLogic.lastDays(new Date(),2)[0];
   const meals=new Map(JSON.parse(sessionStorage.getItem('uat-meals')||'[]')), journal=new Map(JSON.parse(sessionStorage.getItem('uat-journal')||'[]'));
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
@@ -57,8 +59,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
+     if(path===base+'tachesPerso')return snap('tachesPerso',{items:tasks});
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
      if(path===base+'performance-nutrition-analysis-consent')return snap('',{enabled:consent,provider:'openai',version:1});
@@ -73,7 +76,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
     }
    };return r;
   }
-  const database={collection:ref,batch(){
+  const database={collection:ref,async runTransaction(fn){const writes=[];const result=await fn({get:r=>r.get(),set:(r,value)=>writes.push([r,value])});for(const [r,value] of writes)await r.set(value);return result;},batch(){
    const ops=[];return {set(r,value){ops.push([r.path,value]);},async commit(){
     for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});else saved.push({path,value});}
     persistFixture();
@@ -90,6 +93,32 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ const taskKpi=page.getByRole('button',{name:/Tâches P1 ouvertes/});
+ await taskKpi.focus();
+ await page.keyboard.press('Enter');
+ const todo=page.getByRole('dialog',{name:'Mes tâches'});
+ await todo.getByText('Priorité',{exact:true}).waitFor({timeout:3000});
+ const status=todo.getByLabel('Statut : Priorité',{exact:true});
+ await status.selectOption('doing');
+ await todo.getByText('Tâche enregistrée.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ await status.selectOption('done');
+ await todo.getByText('Aucune tâche dans cette vue.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#lg-p1').textContent(),'0');
+ await todo.getByRole('button',{name:'Terminées',exact:true}).click();
+ await todo.getByText('Priorité',{exact:true}).waitFor();
+ await todo.getByLabel('Nouvelle tâche',{exact:true}).fill('Préparer la semaine');
+ await todo.getByRole('checkbox',{name:'Prioritaire (P1)'}).check();
+ await todo.getByRole('button',{name:'Ajouter',exact:true}).click();
+ await todo.getByText('Préparer la semaine',{exact:true}).waitFor();
+ assert.equal(await page.locator('#lg-p1').textContent(),'1');
+ assert.equal(await todo.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ await page.keyboard.press('Escape');
+ assert.equal(await taskKpi.evaluate(el=>document.activeElement===el),true);
+ await page.reload();
+ await page.getByRole('button',{name:/Tâches P1 ouvertes/}).click();
+ await todo.getByText('Préparer la semaine',{exact:true}).waitFor();
+ await todo.getByRole('button',{name:'Retour à l’accueil',exact:true}).click();
  const gauge=page.locator('.lg-gauge');
  await gauge.getByText('—',{exact:true}).waitFor();
  await page.getByText('6 % renseigné',{exact:true}).waitFor();
