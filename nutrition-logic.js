@@ -45,6 +45,35 @@
  }
 
  const CHART_KEYS=['protein','carbs','fat','fiber'];
+ const kcalPerGram={protein:4,carbs:4,fat:9,fiber:2};
+ const ENERGY_OBJECTIVES={stability:'Maintenir mon poids',loss:'Perdre du poids',gain:'Prendre du poids',performance:'Soutenir mon entraînement'};
+ function energySummary(rows){
+  const values=totals(rows);
+  const known=CHART_KEYS.filter(k=>values[k].total!==null);
+  const raw=Object.fromEntries(CHART_KEYS.map(k=>[k,values[k].total===null?null:values[k].total*kcalPerGram[k]]));
+  return {total:known.length?Math.round(known.reduce((sum,k)=>sum+raw[k],0)):null,
+   byNutrient:Object.fromEntries(CHART_KEYS.map(k=>[k,raw[k]===null?null:Math.round(raw[k])])),
+   partial:rows.length>0&&CHART_KEYS.some(k=>values[k].count!==rows.length),meals:rows.length};
+ }
+ function parseEnergyGoal(input={}){
+  const objective=input.objective??'';
+  if(objective!==''&&!Object.hasOwn(ENERGY_OBJECTIVES,objective))throw Error('Objectif non reconnu.');
+  const weight=num(input.weight,500,'Poids de forme');
+  const kcal=(value,label)=>{
+   if(value==null||value==='')return null;
+   const n=num(value,50000,label);
+   if(!Number.isInteger(n)||n<=0)throw Error(label+' : indique un nombre entier positif.');
+   return n;
+  };
+  const min=kcal(input.min,'Bas de la zone'),max=kcal(input.max,'Haut de la zone');
+  if(weight!==null&&weight<=0)throw Error('Le poids de forme doit être supérieur à zéro.');
+  if((min===null)!==(max===null)||min!==null&&min>max)throw Error('Renseigne les deux bornes, du minimum au maximum.');
+  return {objective,weight,min,max};
+ }
+ function energyZone(summary,goal){
+  if(summary.total===null||summary.partial||goal.min===null||goal.max===null)return null;
+  return summary.total<goal.min?'below':summary.total>goal.max?'above':'within';
+ }
  const COLORS={protein:'#6199df',carbs:'#e6ae4b',fat:'#ab85df',fiber:'#59b88b'};
  const WORKSHOP={protein:110,carbs:292,fat:58,fiber:30};
  function parseReference(input={}){
@@ -83,5 +112,5 @@
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
 });

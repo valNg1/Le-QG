@@ -70,7 +70,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -79,6 +79,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
      if(path===base+'performance-nutrition-analysis-consent')return snap('',{enabled:consent,provider:'openai',version:1});
      if(path===base+'performance-nutrition-reference')return snap('',{mode:referenceMode});
+     if(path===base+'performance-nutrition-energy-goal')return snap('',JSON.parse(sessionStorage.getItem('test-energy-zone')||'null')||undefined);
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
       const older=NutritionLogic.parseMeal(yesterday(),id,{name:'Repas de la veille',type:'Dîner',protein:20});
@@ -398,6 +399,24 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
+ const energy=page.getByRole('region',{name:'Énergie du jour'});
+ await energy.getByText('Estimation partielle', {exact:false}).waitFor();
+ const scoreBefore=await page.locator('#lg-detail-score').textContent();
+ await energy.getByText('Ma zone calorique (facultative)',{exact:true}).click();
+ await energy.getByLabel('Objectif',{exact:true}).selectOption('stability');
+ await energy.getByLabel('Poids de forme (kg)',{exact:true}).fill('73');
+ await energy.getByLabel('Bas de la zone (kcal/j)',{exact:true}).fill('1900');
+ await energy.getByLabel('Haut de la zone (kcal/j)',{exact:true}).fill('2200');
+ await energy.getByRole('button',{name:'Enregistrer mon repère calorique'}).click();
+ await energy.getByText('Repère calorique enregistré.',{exact:true}).waitFor();
+ await energy.getByText(/Ta zone : .*kcal\/j/).waitFor();
+ assert.equal(await energy.getByText('Sous ta zone',{exact:false}).count(),0);
+ assert.equal(await page.locator('#lg-detail-score').textContent(),scoreBefore);
+ await page.reload();
+ await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await energy.getByText(/Ta zone : .*kcal\/j/).waitFor();
+ await energy.getByText('Ma zone calorique (facultative)',{exact:true}).click();
+ assert.equal(await energy.getByLabel('Poids de forme (kg)',{exact:true}).inputValue(),'73');
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });

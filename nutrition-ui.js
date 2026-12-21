@@ -9,6 +9,7 @@
  const fmt=x=>Number(x).toLocaleString('fr-FR',{maximumFractionDigits:1});
  const referenceId='performance-nutrition-reference';
  const consentId='performance-nutrition-analysis-consent';
+ const energyGoalId='performance-nutrition-energy-goal';
  const analysisLabels={queued:'Photo enregistrée · analyse en cours',ready:'Apports estimés d’après la photo',uncertain:'Photo conservée · estimation impossible',failed:'Photo conservée · analyse indisponible',limited:'Photo conservée · limite d’analyses atteinte',cancelled:'Photo conservée · analyse annulée'};
  const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
  function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto}={}){
@@ -28,7 +29,7 @@
    const result=[];
    for(const kind of ['meal','photo']){
     const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
-   }if(!date)result.push(data().doc(referenceId),data().doc(consentId));return result;
+   }if(!date)result.push(data().doc(referenceId),data().doc(consentId),data().doc(energyGoalId));return result;
   }
   const consentEnabled=c=>c?.enabled===true&&c.version===1&&c.provider==='openai';
   const analysisConsent=async()=>consentEnabled((await read(data().doc(consentId))).data());
@@ -60,6 +61,8 @@
     if(!analysisEnabled)throw Error('Analyse indisponible.');
     await data().doc(consentId).set({provider:'openai',version:1,enabled:enabled===true});check();
    },
+   async getEnergyGoal(){return N.parseEnergyGoal((await read(data().doc(energyGoalId))).data());},
+   async saveEnergyGoal(input){const clean=N.parseEnergyGoal(input);check();await data().doc(energyGoalId).set(clean);check();return clean;},
    async getReference(){const doc=await read(data().doc(referenceId));return N.parseReference(doc.exists?doc.data():{});},
    watch(date,onChange){
     const unsubs=[];
@@ -179,6 +182,7 @@
  }
  function mount(el,{date,store,valid:parentValid,onBusy,compact=false,showJournal=!compact,readOnly=false,initialEditor=false,initialReference=false,onChange=()=>{}}){
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false,optedIn=false,watchTimer=null,watchStop=null,watchSerial=0;
+  let energyGoal=N.parseEnergyGoal(),energyGoalAvailable=false;
   const valid=()=>!closed&&parentValid();
   const $=id=>el.querySelector('#pn-'+id);
   const quickTypes=[['Petit-déjeuner','Petit déjeuner'],['Déjeuner','Déjeuner'],['En-cas','Collation'],['Dîner','Dîner']];
@@ -192,6 +196,20 @@
     ${store.analysisEnabled&&!readOnly?`<details class="pn-references" id="pn-analysis-settings"><summary>Analyse automatique des photos</summary>
      <p class="pd-help">Si tu l’actives, la photo du repas est transmise à OpenAI après l’enregistrement, sans ton nom ni le reste du journal. Les apports visibles sont estimés et modifiables. Tu peux couper l’analyse à tout moment.</p>
      <button type="button" class="pd-secondary" id="pn-analysis-toggle">Activer l’analyse automatique</button><p class="pd-message" id="pn-analysis-status" role="status"></p></details>`:''}
+    <section class="pn-chart" aria-label="Énergie du jour">
+      <div id="pn-energy" aria-live="polite"></div>
+      ${readOnly?'':`<details class="pn-references" id="pn-energy-settings"><summary>Ma zone calorique (facultative)</summary>
+        <p class="pd-help">Choisis ta propre fourchette. L’objectif et le poids de forme sont des repères personnels : ils ne calculent pas une cible et ne changent pas le score Nutrition.</p>
+        <div class="pd-columns">
+          <label>Objectif<select id="pn-energy-objective" aria-label="Objectif"><option value="">Non renseigné</option>${Object.entries(N.ENERGY_OBJECTIVES).map(([v,label])=>`<option value="${v}">${esc(label)}</option>`).join('')}</select></label>
+          <label>Poids de forme (kg)<input id="pn-energy-weight" type="number" step="0.1" min="0.1" max="500" inputmode="decimal" placeholder="Facultatif"></label>
+          <label>Bas de la zone (kcal/j)<input id="pn-energy-min" type="number" step="1" min="1" max="50000" inputmode="numeric" placeholder="Facultatif"></label>
+          <label>Haut de la zone (kcal/j)<input id="pn-energy-max" type="number" step="1" min="1" max="50000" inputmode="numeric" placeholder="Facultatif"></label>
+        </div>
+        <button type="button" class="pd-secondary" id="pn-energy-save">Enregistrer mon repère calorique</button>
+        <p class="pd-message" id="pn-energy-message" role="status"></p>
+      </details>`}
+    </section>
     <div id="pn-chart" class="pn-chart" aria-live="polite"></div>
     <div id="pn-totals" class="pn-metrics" aria-live="polite"${compact?' hidden':''}></div>
     <details class="pn-references" id="pn-reference-settings"${readOnly?' hidden':''}><summary>Repère du graphique</summary>
@@ -227,15 +245,43 @@
     <p id="pn-message" class="pd-message" role="status">Chargement des repas…</p>
    </section>`;
   function message(t,err=false){if(!valid())return;$('message').textContent=t;$('message').classList.toggle('pd-error',err);}
-  function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);if(!referenceAvailable)el.querySelectorAll('#pn-reference-settings input,#pn-reference-settings select,#pn-reference-settings button').forEach(x=>x.disabled=true);onBusy(b);}
+  function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);if(!energyGoalAvailable)el.querySelectorAll('#pn-energy-settings input,#pn-energy-settings select,#pn-energy-settings button').forEach(x=>x.disabled=true);if(!referenceAvailable)el.querySelectorAll('#pn-reference-settings input,#pn-reference-settings select,#pn-reference-settings button').forEach(x=>x.disabled=true);onBusy(b);}
   function render(){
    if(!valid())return;
    const totals=N.totals(rows);
    renderChart(totals);
+   renderEnergy();
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
    $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${analysisLabels[r.analysis.state]}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
+  function renderEnergy(){
+   const summary=N.energySummary(rows),zone=readOnly?null:N.energyZone(summary,energyGoal);
+   const statuses={below:'Sous ta zone',within:'Dans ta zone',above:'Au-dessus de ta zone'};
+   const total=summary.total===null?'Aucune estimation':fmt(summary.total)+' kcal';
+   const limits=readOnly||energyGoal.min===null?'':fmt(energyGoal.min)+' à '+fmt(energyGoal.max)+' kcal/j';
+   const annotation=summary.total===null?'Renseigne les apports d’un repas pour obtenir une estimation.':summary.partial?'Estimation partielle : certains apports sont manquants.':'D’après les repas renseignés, pas nécessairement toute la journée.';
+   const detail=N.CHART_KEYS.filter(k=>summary.byNutrient[k]!==null).map(k=>N.FIELDS[k][0]+' '+fmt(summary.byNutrient[k])+' kcal').join(' · ');
+   $('energy').innerHTML=`<div class="pn-chart-heading"><strong>Énergie du jour</strong><small>Estimation</small></div>
+    <p><strong>${esc(total)}</strong>${zone?' · '+esc(statuses[zone]):''}</p>
+    ${limits?`<p class="pd-help">Ta zone : ${esc(limits)}.</p>`:''}
+    ${detail?`<p class="pd-help">${esc(detail)}</p>`:''}<p class="pd-help">${esc(annotation)}</p>`;
+  }
+  function showEnergyGoal(){
+   for(const k of ['objective','weight','min','max'])if($('energy-'+k))$('energy-'+k).value=energyGoal[k]??'';
+  }
+  $('energy-save')?.addEventListener('click',async()=>{
+   if(!valid()||busy||!loaded||!energyGoalAvailable)return;
+   const status=$('energy-message');status.classList.remove('pd-error');
+   try{
+    const goal=N.parseEnergyGoal(Object.fromEntries(['objective','weight','min','max'].map(k=>[k,$('energy-'+k).value])));
+    lock(true);status.textContent='Enregistrement…';
+    const saved=await store.saveEnergyGoal(goal);
+    if(valid()){energyGoal=saved;showEnergyGoal();renderEnergy();status.textContent='Repère calorique enregistré.';}
+   }catch(err){
+    if(valid()){status.textContent=err?.message||'Repère indisponible.';status.classList.add('pd-error');}
+   }finally{if(valid())lock(false);}
+  });
   function renderChart(totals=N.totals(rows)){
    $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
   }
@@ -351,7 +397,7 @@
    catch(_){if(valid())$('analysis-status').textContent='Réglage non enregistré. Réessaie.';}
    finally{if(valid())lock(false);}
   });
-  lock(true);(async()=>{try{const [meals,pref,enabled]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false})),store.analysisEnabled&&!readOnly?store.getAnalysisConsent().catch(()=>false):false]);if(!valid())return;rows=meals;reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;optedIn=enabled;showOptIn();render();message('');if(store.analysisEnabled&&!readOnly)watchStop=store.watch(date,refreshAnalysis);if(!readOnly&&initialReference){$('reference-settings').open=true;$('reference-settings').scrollIntoView({block:'center'});} }catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid()){lock(false);if(!readOnly&&initialEditor&&open(null))$('editor').scrollIntoView({block:'nearest'});}}})();
+  lock(true);(async()=>{try{const [meals,pref,enabled,energy]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false})),store.analysisEnabled&&!readOnly?store.getAnalysisConsent().catch(()=>false):false,!readOnly?store.getEnergyGoal().then(goal=>({goal,ok:true}),()=>({goal:N.parseEnergyGoal(),ok:false})):{goal:N.parseEnergyGoal(),ok:false}]);if(!valid())return;rows=meals;energyGoal=energy.goal;energyGoalAvailable=energy.ok;showEnergyGoal();if(!readOnly&&!energy.ok)$('energy-message').textContent='Repère calorique indisponible. Actualise pour réessayer.';reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;optedIn=enabled;showOptIn();render();message('');if(store.analysisEnabled&&!readOnly)watchStop=store.watch(date,refreshAnalysis);if(!readOnly&&initialReference){$('reference-settings').open=true;$('reference-settings').scrollIntoView({block:'center'});} }catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid()){lock(false);if(!readOnly&&initialEditor&&open(null))$('editor').scrollIntoView({block:'nearest'});}}})();
   return {isDirty:()=>dirty||referenceDirty,isBusy:()=>busy,close(){closed=true;clearTimeout(watchTimer);watchStop?.();photo=undefined;rows=[];el.replaceChildren();}};
  }
  return {createStore,mount,compress,chartMarkup};
