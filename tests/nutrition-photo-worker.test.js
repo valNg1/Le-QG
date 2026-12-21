@@ -103,3 +103,21 @@ test('the client atomically saves the photo and opt-in job, or saves the meal al
  assert.equal((await store.save(entry,photo.jpeg,{analyze:true})).analysis.state,'failed');
  assert.equal(writes[2].length,2);
 });
+
+test('une unité visible reconnaissable donne une estimation avec le poids supposé',async()=>{
+ const sample={quality:'standard_portion',portionGrams:5,protein:0.4,carbs:1.7,fat:2.1,fiber:0.5};
+ const fetch=async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(sample)}]}]});
+ assert.deepEqual(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:5,estimate:{protein:0.4,carbs:1.7,fat:2.1,fiber:0.5}});
+ assert.equal(A.parsePhotoOutcome({...sample,portionGrams:null}),null);
+ assert.equal(A.parsePhotoOutcome({...sample,portionGrams:1}),null,'les apports ne peuvent pas dépasser le poids estimé');
+});
+
+test('la reconnaissance sans portion est distincte d’une image non reconnue ou d’une réponse incomplète',async()=>{
+ const empty={portionGrams:null,protein:null,carbs:null,fat:null,fiber:null};
+ for(const detail of ['portion_needed','not_recognized']){
+  assert.deepEqual(A.parsePhotoOutcome({...empty,quality:detail}),{detail,estimate:null});
+ }
+ assert.equal(A.parsePhotoOutcome({...empty,quality:'portion_needed',carbs:4}),null);
+ const fetch=async()=>Response.json({status:'incomplete',output:[]});
+ assert.equal(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch}),null);
+});
