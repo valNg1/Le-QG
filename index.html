@@ -20,7 +20,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="auth-logic.js"></script>
+<script src="auth-logic.js?v=3.4.14"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
 <script src="nutrition-logic.js?v=3.4.13"></script>
@@ -472,6 +472,15 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
     <button id="login-forgot-btn" type="button" style="width:100%;background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;cursor:pointer;padding:14px 0 0;">Mot de passe oublié ?</button>
     <button id="login-mode-toggle-btn" type="button" style="width:100%;background:none;border:none;color:var(--text);font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer;padding:10px 0 0;text-decoration:underline;">Pas encore de compte ? Crée-toi en un</button>
   </form>
+</div>
+
+<!-- Le compte bêta ne rejoint aucun foyer. -->
+<div id="beta-access-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:6000;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;overflow:auto;">
+  <h2>Bienvenue dans la bêta du Général</h2>
+  <p id="beta-access-status" role="status" style="max-width:320px;margin:12px 0 20px;"></p>
+  <button type="button" class="pd-primary" id="beta-send-email" hidden>Envoyer le lien de confirmation</button>
+  <button type="button" class="pd-secondary" id="beta-recheck" hidden>J’ai confirmé mon adresse</button>
+  <button type="button" class="pd-secondary" id="beta-logout">Se déconnecter</button>
 </div>
 
 <!-- ÉCRAN REJOINDRE UN FOYER (connecté, mais aucune adhésion active) -->
@@ -1366,17 +1375,31 @@ function initFirebase() {
 // STATE
 // ════════════════════════════════════════════
 const STORAGE_KEY = "legeneral_state_v2";
-let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || {
+let stateKey = STORAGE_KEY;
+const defaultState = () => ({
   name: null, avatar: "🧑", groupCode: null, groupName: null, isAdmin: false, isSuperAdmin: false,
   widgets: { meteo:true, env:true, sports:true, podcasts:true },
   teamIds: ["133604","133919","133601"],
   podcastIds: ["judoka","gdiy","thinker"],
   annivs: [], events: [], mur: [], diner: {}
-};
+});
+function loadState(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null") || defaultState(); }
+  catch (_) { return defaultState(); }
+}
+let state = loadState(stateKey);
+function useStateKey(key) {
+  if (stateKey === key) return;
+  stateKey = key;
+  state = loadState(key);
+}
+function scopedStorageKey(key) {
+  return stateKey === STORAGE_KEY ? key : stateKey + ":" + key;
+}
 
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(stateKey, JSON.stringify(state));
   } catch (e) {
     console.log("saveState error:", e.message);
     // Le stockage local est bloqué (navigation privée, réglages navigateur
@@ -2257,11 +2280,13 @@ function renderAnnivStrips() {
 let sportsCache = null, podcastsCache = null, airCache = null;
 
 let personalTasksLoad=Promise.resolve(), personalTodo=null;
+let personalAccessUid = null;
+const canUsePrivateSpace = uid => !!uid && personalAccessUid === uid && eqUid() === uid;
 function wirePersonalTodo(){
   if(!window.TodoUI)return;
   const dialog=document.getElementById("lg-todo"),trigger=document.getElementById("lg-todo-open");
   const taskDoc=uid=>db.collection("users").doc(uid).collection("data").doc("tachesPerso");
-  const sameSession=uid=>{if(!uid||uid!==eqUid()||!state.groupCode)throw Error("Session terminée.");};
+  const sameSession=uid=>{if(!canUsePrivateSpace(uid))throw Error("Session terminée.");};
   const itemsOf=doc=>{
     if(!doc.exists)return [];
     const items=doc.data().items;
@@ -2269,7 +2294,7 @@ function wirePersonalTodo(){
     return items;
   };
   personalTodo=TodoUI.mount({dialog,trigger,
-    canOpen:()=>!!eqUid()&&!!state.groupCode&&(!homeNutrition||homeNutrition.canLeave()),
+    canOpen:()=>canUsePrivateSpace(eqUid())&&(!homeNutrition||homeNutrition.canLeave()),
     read:async()=>{const uid=eqUid();sameSession(uid);await personalTasksLoad;sameSession(uid);
       const doc=await taskDoc(uid).get({source:"server"});sameSession(uid);return itemsOf(doc);},
     mutate:async op=>{const uid=eqUid();sameSession(uid);const ref=taskDoc(uid);
@@ -2302,7 +2327,7 @@ function mountHomeNutrition() {
   if (homeNutrition || !db || !window.PiliersUI) return;
   const root = document.getElementById("lg-cockpit");
   const uid = eqUid();
-  if (!root || !uid || !state.groupCode) return;
+  if (!root || !canUsePrivateSpace(uid)) return;
   homeNutrition=PiliersUI.mount(root,{db,uid,getUid:eqUid,documentId:firebase.firestore.FieldPath.documentId()});
   document.body.classList.add("lg-at-home");
   updatePiliersKpis();
@@ -2601,8 +2626,10 @@ async function handleRequestDecision(requesterUid, code, decision) {
 
 async function loadGroupMembers() {
   if(!firebaseReady||!state.groupCode) return;
+  const uid=eqUid(), code=state.groupCode;
   try {
-    const snap = await db.collection("groupes").doc(state.groupCode).collection("members").get();
+    const snap = await db.collection("groupes").doc(code).collection("members").get();
+    if (uid!==eqUid() || code!==state.groupCode || !canUsePrivateSpace(uid)) return;
     const members = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
     state._groupMembers = members.length ? members : [{ name: state.name, avatar: state.avatar }];
     const membersEl=document.getElementById("membres-liste");
@@ -2848,7 +2875,7 @@ function renderPerso() {
   });
 
   // Statut clé IA
-  const orKey = localStorage.getItem("qg_or_key");
+  const orKey = localStorage.getItem(scopedStorageKey("qg_or_key"));
   const orStatus = document.getElementById("or-key-status");
   if (orStatus) orStatus.innerHTML = orKey
     ? `<span style="color:var(--green)">✅ Clé configurée</span>`
@@ -2905,7 +2932,7 @@ document.getElementById("save-perso-btn").addEventListener("click",()=>{
   // Sauvegarde clé IA si saisie
   const keyInput = document.getElementById("or-key-input");
   if (keyInput && keyInput.value.trim()) {
-    localStorage.setItem("qg_or_key", keyInput.value.trim());
+    localStorage.setItem(scopedStorageKey("qg_or_key"), keyInput.value.trim());
     showToast("Clé IA sauvegardée ✓");
   }
   saveState();
@@ -4225,7 +4252,7 @@ async function startQuiz(theme, reviewWrong) {
   };
 
   // Génération IA via OpenRouter
-  const orKey = localStorage.getItem("qg_or_key");
+  const orKey = localStorage.getItem(scopedStorageKey("qg_or_key"));
   const isAll = quizState.theme === "all";
   const themeLabel = isAll
     ? "culture générale variée (mélange de plusieurs domaines différents)"
@@ -5016,7 +5043,7 @@ function fetchRecos(type, prompt) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": "Bearer " + (localStorage.getItem("qg_or_key")||""),
+      "Authorization": "Bearer " + (localStorage.getItem(scopedStorageKey("qg_or_key"))||""),
       "HTTP-Referer": location.origin,
       "X-Title": "Le General"
     },
@@ -5545,10 +5572,20 @@ function hideSuspendedScreen() {
   if (el) el.style.display = "none";
 }
 
+let groupUnsubs = [];
+function stopGroupData() {
+  groupUnsubs.forEach(unsub => { if (typeof unsub === "function") unsub(); });
+  groupUnsubs = [];
+}
 function loadGroupData() {
-  if(!firebaseReady||!state.groupCode) return;
+  stopGroupData();
+  const uid=eqUid(), code=state.groupCode;
+  if(!firebaseReady || !code || !canUsePrivateSpace(uid)) return;
+  const guard = callback => snap => { if (canUsePrivateSpace(uid) && state.groupCode===code) callback(snap); };
+  const group=db.collection("groupes").doc(code);
+  const watch=(ref, callback)=>groupUnsubs.push(ref.onSnapshot(guard(callback)));
   // Vérifie si le groupe a été suspendu par l'admin (paiement non reçu)
-  db.collection("groupes").doc(state.groupCode).onSnapshot(doc => {
+  watch(group,doc => {
     if (doc.exists && doc.data().suspended) {
       showSuspendedScreen();
     } else {
@@ -5557,7 +5594,7 @@ function loadGroupData() {
   });
   loadGroupMembers();
   // Events
-  db.collection("groupes").doc(state.groupCode).collection("events").orderBy("date").onSnapshot(snap=>{
+  watch(group.collection("events").orderBy("date"),snap=>{
     const fbEvs=[];
     snap.forEach(doc=>fbEvs.push({...doc.data(),fbId:doc.id}));
     // Firebase = source de vérité pour les events groupe.
@@ -5569,13 +5606,13 @@ function loadGroupData() {
     saveState(); renderEvents(); renderAnnivStrips();
   });
   // Mur
-  db.collection("groupes").doc(state.groupCode).collection("mur").orderBy("ts","desc").limit(30).onSnapshot(snap=>{
+  watch(group.collection("mur").orderBy("ts","desc").limit(30),snap=>{
     state.mur=[];
     snap.forEach(doc=>state.mur.push({...doc.data(),id:doc.id}));
     saveState(); renderMurList();
   });
   // Diner
-  db.collection("groupes").doc(state.groupCode).collection("diner").doc(getDinerKey()).onSnapshot(doc=>{
+  watch(group.collection("diner").doc(getDinerKey()),doc=>{
     if(doc.exists){
       const d=doc.data();
       if(!state.diner)state.diner={};
@@ -5716,7 +5753,12 @@ document.addEventListener("change", function(e) {
 document.addEventListener("click", function(e) {
   if (e.target.closest && e.target.closest("#reset-app-btn")) {
     if (confirm("Tout effacer sur cet appareil ? Profil, tâches et réglages locaux seront perdus. Les données du groupe (agenda partagé, mur) restent sur le serveur.")) {
-      localStorage.clear();
+      if (stateKey === STORAGE_KEY) localStorage.clear();
+      else {
+        for (const key of Object.keys(localStorage)) {
+          if (key === stateKey || key.startsWith(stateKey + ":")) localStorage.removeItem(key);
+        }
+      }
       location.reload();
     }
   }
@@ -5748,7 +5790,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.13";
+const APP_VERSION = "3.4.14";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5831,7 +5873,7 @@ function hideSplash() {
 // docs/architecture/authentification.md et firestore.rules.
 
 function showAuthScreen(name) {
-  ["login-screen", "join-household-screen", "pending-approval-screen", "connection-error-screen"].forEach(id => {
+  ["login-screen", "join-household-screen", "pending-approval-screen", "connection-error-screen", "beta-access-screen"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (id === name ? "flex" : "none");
   });
@@ -5857,6 +5899,56 @@ function showAuthScreen(name) {
   }
 }
 
+const BETA_SESSION_KEY = "legeneral_beta_invite";
+let betaInvite = AuthLogic.parseBetaInvite(window.location.hash);
+if (betaInvite) {
+  try { sessionStorage.setItem(BETA_SESSION_KEY, betaInvite); } catch (_) {}
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+} else {
+  try { betaInvite = AuthLogic.parseBetaInvite("#beta=" + (sessionStorage.getItem(BETA_SESSION_KEY) || "")); } catch (_) {}
+}
+function clearBetaInvite() {
+  betaInvite = "";
+  try { sessionStorage.removeItem(BETA_SESSION_KEY); } catch (_) {}
+}
+function showBetaStatus(message, verify = false) {
+  showAuthScreen("beta-access-screen");
+  document.getElementById("beta-access-status").textContent = message;
+  document.getElementById("beta-send-email").hidden = !verify;
+  document.getElementById("beta-recheck").hidden = !verify;
+}
+function wireBetaAccess() {
+  document.getElementById("beta-logout").onclick = () => firebase.auth().signOut();
+  document.getElementById("beta-send-email").onclick = async function () {
+    const user = firebase.auth().currentUser;
+    if (!user || !betaInvite) return;
+    this.disabled = true;
+    try {
+      await user.sendEmailVerification();
+      if (eqUid() === user.uid) showBetaStatus("E-mail envoyé. Ouvre le lien reçu, puis reviens ici.", true);
+    } catch (_) {
+      if (eqUid() === user.uid) showBetaStatus("Impossible d’envoyer le message. Réessaie dans quelques instants.", true);
+    } finally { this.disabled = false; }
+  };
+  document.getElementById("beta-recheck").onclick = async function () {
+    const user = firebase.auth().currentUser;
+    if (!user) return;
+    this.disabled = true;
+    try {
+      await user.reload();
+      if (eqUid() !== user.uid) return;
+      if (!user.emailVerified) {
+        showBetaStatus("Ton adresse n’est pas encore confirmée. Ouvre d’abord le lien reçu par e-mail.", true);
+        return;
+      }
+      await handleAuthStateChange(user);
+    } catch (_) {
+      if (eqUid() === user.uid) showBetaStatus("Vérification indisponible. Réessaie dans quelques instants.", true);
+    } finally { this.disabled = false; }
+  };
+}
+let signupInProgress = false;
+let authPass = 0;
 let loginMode = "login"; // "login" | "signup"
 
 function setLoginMode(mode) {
@@ -5866,12 +5958,12 @@ function setLoginMode(mode) {
   const toggleBtn = document.getElementById("login-mode-toggle-btn");
   const forgotBtn = document.getElementById("login-forgot-btn");
   if (mode === "signup") {
-    if (subtitle) subtitle.textContent = "Crée ton compte pour rejoindre un foyer";
+    if (subtitle) subtitle.textContent = betaInvite ? "Crée ton espace personnel pour tester Le Général" : "Crée ton compte pour rejoindre un foyer";
     if (submitBtn) submitBtn.textContent = "Créer mon compte";
     if (toggleBtn) toggleBtn.textContent = "Déjà un compte ? Connecte-toi";
     if (forgotBtn) forgotBtn.style.display = "none";
   } else {
-    if (subtitle) subtitle.textContent = "Connecte-toi pour accéder à tes foyers";
+    if (subtitle) subtitle.textContent = betaInvite ? "Connecte-toi pour activer ton accès bêta" : "Connecte-toi pour accéder au Général";
     if (submitBtn) submitBtn.textContent = "Se connecter";
     if (toggleBtn) toggleBtn.textContent = "Pas encore de compte ? Crée-toi en un";
     if (forgotBtn) forgotBtn.style.display = "block";
@@ -5909,16 +6001,19 @@ function wireLoginForm() {
       }
       if (btn) { btn.disabled = true; btn.textContent = "Création..."; }
       try {
+        signupInProgress = true;
         const cred = await firebase.auth().createUserWithEmailAndPassword(email.trim(), password);
         await db.collection("users").doc(cred.user.uid).set({
           email: email.trim(),
           isSuperAdmin: false,
           createdAt: firebase.firestore.FieldValue.serverTimestamp(),
         });
-        // onAuthStateChanged prend le relais automatiquement (écran "rejoindre un foyer").
+        signupInProgress = false;
+        await handleAuthStateChange(cred.user);
       } catch (err) {
         if (errEl) { errEl.textContent = AuthLogic.signupErrorMessage(err.code); errEl.style.display = "block"; }
       } finally {
+        signupInProgress = false;
         if (btn) { btn.disabled = false; btn.textContent = "Créer mon compte"; }
       }
       return;
@@ -6052,13 +6147,20 @@ function wireJoinHouseholdForm() {
 // rejoué manuellement après avoir envoyé une demande ou traité une
 // approbation.
 async function handleAuthStateChange(user) {
+  if (user && signupInProgress) return;
+  const pass = ++authPass;
+  personalAccessUid = null;
+  stopGroupData();
+  hideSuspendedScreen();
+  const stillCurrent = () => pass === authPass && eqUid() === user?.uid;
   personalTodo?.close();
   closeHomeNutrition();
   window.PerformanceUI?.close();
   stopEquilibre();
   if (!user) {
+    useStateKey(STORAGE_KEY);
     state.groupCode = null; state.isAdmin = false; state.isSuperAdmin = false; state.memberships = [];
-    setLoginMode("login");
+    setLoginMode(betaInvite ? "signup" : "login");
     showAuthScreen("login-screen");
     return;
   }
@@ -6067,6 +6169,8 @@ async function handleAuthStateChange(user) {
   let memberships = [];
   let requests = [];
   let fetchError = false;
+  let betaActive = false;
+  const userRef = db.collection("users").doc(user.uid);
   try {
     const snap = await db.collection("users").doc(user.uid).get();
     userDoc = snap.exists ? snap.data() : null;
@@ -6074,6 +6178,9 @@ async function handleAuthStateChange(user) {
     memberships = memSnap.docs.map(d => ({ code: d.id, ...d.data() }));
     const reqSnap = await db.collection("users").doc(user.uid).collection("membershipRequests").get();
     requests = reqSnap.docs.map(d => ({ code: d.id, ...d.data() }));
+    if (userDoc && !AuthLogic.activeMemberships(memberships).length) {
+      betaActive = (await userRef.collection("betaAccess").doc("default").get()).exists;
+    }
   } catch (e) {
     console.log("users/memberships/membershipRequests lookup error:", e.code, e.message);
     fetchError = true;
@@ -6084,17 +6191,49 @@ async function handleAuthStateChange(user) {
   // situations différentes. On affiche un écran dédié avec un bouton
   // "Réessayer", plutôt que de risquer une inquiétude inutile ou une
   // double demande d'adhésion envoyée par erreur.
+  if (!stillCurrent()) return;
   if (fetchError) {
     showAuthScreen("connection-error-screen");
     return;
   }
 
-  const hasProfile = !!(state.name && state.onboarded);
-  const screen = AuthLogic.resolveScreen({ uid: user.uid }, userDoc, memberships, requests, hasProfile);
+  const hasHousehold = AuthLogic.activeMemberships(memberships).length > 0;
+  if (betaActive || hasHousehold) clearBetaInvite();
+  let solo = betaActive && !hasHousehold;
+  useStateKey(solo ? AuthLogic.betaStorageKey(user.uid) : STORAGE_KEY);
+  const resolve = () => AuthLogic.resolveScreen({ uid: user.uid }, userDoc, memberships, requests,
+    !!(state.name && state.onboarded), {active: solo, invite: betaInvite, verified: user.emailVerified});
+  let screen = resolve();
+  if (screen === "beta-verify") {
+    showBetaStatus("Confirme ton adresse e-mail pour ouvrir ton espace personnel.", true);
+    return;
+  }
+  if (screen === "beta-redeem") {
+    showBetaStatus("Activation de ton espace personnel…");
+    try {
+      await user.getIdToken(true);
+      if (!stillCurrent()) return;
+      const accessRef = userRef.collection("betaAccess").doc("default");
+      try { await accessRef.set({invite: betaInvite, activatedAt: firebase.firestore.FieldValue.serverTimestamp()}); }
+      catch (err) {
+        if (!(await accessRef.get({source:"server"})).exists) throw err;
+      }
+      if (!stillCurrent()) return;
+      clearBetaInvite();
+      solo = true;
+      useStateKey(AuthLogic.betaStorageKey(user.uid));
+      screen = resolve();
+    } catch (e) {
+      if (stillCurrent()) showBetaStatus(e.code === "permission-denied"
+        ? "Ce lien est invalide ou a expiré. Demande un nouveau lien à la personne qui t’a invité."
+        : "Activation indisponible. Rouvre ton lien dans quelques instants.");
+      return;
+    }
+  }
 
   state.memberships = memberships;
   state.pendingRequests = requests;
-  state.isSuperAdmin = AuthLogic.isSuperAdmin(userDoc);
+  state.isSuperAdmin = !solo && AuthLogic.isSuperAdmin(userDoc);
 
   if (screen === "join-household") {
     state.groupCode = null; state.isAdmin = false;
@@ -6120,6 +6259,7 @@ async function handleAuthStateChange(user) {
   state.isAdmin = AuthLogic.isHouseholdAdmin(memberships, activeCode);
   saveState();
 
+  personalAccessUid = user.uid;
   showAuthScreen(null);
   proceedAfterAuth();
 }
@@ -6127,6 +6267,7 @@ async function handleAuthStateChange(user) {
 document.addEventListener("DOMContentLoaded", function() {
   initFirebase();
   wireLoginForm();
+  wireBetaAccess();
   wirePersonalTodo();
   wireJoinHouseholdForm();
   firebase.auth().onAuthStateChanged(handleAuthStateChange);

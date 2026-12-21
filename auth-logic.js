@@ -42,12 +42,22 @@
   //
   // Retourne l'un de :
   // "login" | "join-household" | "pending-approval" | "profile-setup" | "app"
-  function resolveScreen(authUser, userDoc, memberships, requests, hasProfile) {
+  function parseBetaInvite(hash) {
+    return /^#beta=([a-f0-9]{48})$/.exec(hash || "")?.[1] || "";
+  }
+
+  function betaStorageKey(uid) {
+    return "legeneral_beta_state_v1:" + uid;
+  }
+
+  function resolveScreen(authUser, userDoc, memberships, requests, hasProfile, beta = {}) {
     if (!authUser) return "login";
     if (!userDoc) return "join-household"; // filet de sécurité, ne devrait pas arriver
     if (activeMemberships(memberships).length > 0) {
       return hasProfile ? "app" : "profile-setup";
     }
+    if (beta.active === true) return hasProfile ? "app" : "profile-setup";
+    if (/^[a-f0-9]{48}$/.test(beta.invite || "")) return beta.verified === true ? "beta-redeem" : "beta-verify";
     if (pendingRequests(requests).length > 0) return "pending-approval";
     return "join-household";
   }
@@ -173,6 +183,8 @@
 
   return {
     resolveScreen,
+    parseBetaInvite,
+    betaStorageKey,
     activeMemberships,
     pendingRequests,
     isHouseholdAdmin,

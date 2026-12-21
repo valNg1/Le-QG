@@ -263,3 +263,30 @@ test("refuser une demande ne construit aucun payload d'adhésion (pas de members
   // vérifié par lecture directe du code, pas testable en pur ici sans
   // émulateur Firestore.
 });
+
+test('la bêta solo ouvre un espace sans adhésion, uniquement après activation', () => {
+  const L = require('../auth-logic');
+  const user = {uid:'tester'};
+  const doc = {email:'tester@example.com'};
+  assert.equal(L.resolveScreen(user,doc,[],[],false,{active:true}), 'profile-setup');
+  assert.equal(L.resolveScreen(user,doc,[],[],true,{active:true}), 'app');
+  assert.equal(L.resolveScreen(user,doc,[],[],true,{active:false}), 'join-household');
+  assert.equal(L.resolveScreen(user,doc,[],[{status:'pending'}],true,{active:true}), 'app');
+  assert.equal(L.resolveScreen(null,doc,[],[],true,{active:true}), 'login');
+});
+
+test('un lien bêta attend un compte et un courriel vérifiés, sans changer les foyers', () => {
+  const L = require('../auth-logic');
+  const code = 'a'.repeat(48);
+  const u = {uid:'tester'};
+  const d = {email:'tester@example.com'};
+  assert.equal(L.parseBetaInvite('#beta='+code),code);
+  assert.equal(L.parseBetaInvite('#beta=CODEFOYER'),'');
+  assert.equal(L.parseBetaInvite('#beta='+code+'&autre=1'),'');
+  assert.equal(L.resolveScreen(u,d,[],[],true,{invite:code}), 'beta-verify');
+  assert.equal(L.resolveScreen(u,d,[],[],true,{invite:code,verified:true}), 'beta-redeem');
+  assert.equal(L.resolveScreen(u,null,[],[],true,{invite:code,verified:true}), 'join-household');
+  assert.equal(L.resolveScreen(u,d,[{status:'active'}],[],true,{invite:code}), 'app');
+  assert.notEqual(L.betaStorageKey('a'), L.betaStorageKey('b'));
+  assert.notEqual(L.betaStorageKey('a'), 'legeneral_state_v2');
+});

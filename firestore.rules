@@ -31,6 +31,13 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isSuperAdmin == true;
     }
 
+    // Invitations renseignées uniquement via la console d’administration.
+    // Les clients ne peuvent ni les lire, ni les lister, ni les modifier.
+    function betaInviteIsOpen(code) {
+      let invite = get(/databases/$(database)/documents/betaInvites/$(code));
+      return invite.data.enabled == true && invite.data.expiresAt > request.time;
+    }
+
     // ─── users/{uid} ───────────────────────────────────────────────
     // Profil de base : email, statut super-admin global. Un utilisateur
     // ne peut lire/créer/modifier QUE son propre document. Inscription
@@ -48,6 +55,19 @@ service cloud.firestore {
         request.resource.data.isSuperAdmin == resource.data.isSuperAdmin;
 
       allow delete: if false;
+
+      // Accès solo durable, distinct de tout rôle et de toute adhésion.
+      match /betaAccess/default {
+        allow get: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid &&
+          request.auth.token.email_verified == true &&
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          request.resource.data.keys().hasOnly(['invite', 'activatedAt']) &&
+          request.resource.data.invite is string &&
+          request.resource.data.invite.matches('^[a-f0-9]{48}$') &&
+          request.resource.data.activatedAt == request.time &&
+          betaInviteIsOpen(request.resource.data.invite);
+      }
 
       // ─── users/{uid}/data/{docId} ─────────────────────────────────
       // Stockage personnel générique, strictement privé au titulaire du
