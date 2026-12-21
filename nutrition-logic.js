@@ -69,6 +69,17 @@
   const ticks=Array.from({length:Math.round(max/step)+1},(_,i)=>Math.round(i*step*100)/100);
   return {bars,unit:ref?'%':'g',target:ref?100:null,max,ticks};
  }
+ function applyPhotoAnalysis(row,revision,result){
+  if(!row?.hasPhoto||row.photoRevision!==revision||row.analysis?.state!=='queued'||row.analysis.revision!==revision||result?.revision!==revision)return null;
+  if(!['ready','uncertain','failed','limited','cancelled'].includes(result.state))return null;
+  const next={...row},keys=[],max={protein:250,carbs:400,fat:250,fiber:100};
+  if(result.state==='ready')for(const k of CHART_KEYS){
+   const v=result.estimate?.[k];
+   if(next[k]===null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
+  }
+  next.analysis={revision,state:result.state==='ready'&&!keys.length?'uncertain':result.state,keys};
+  return next;
+ }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis};
 });

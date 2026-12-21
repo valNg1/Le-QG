@@ -23,12 +23,12 @@
 <script src="auth-logic.js"></script>
 <script src="health-logic.js"></script>
 <script src="performance-logic.js"></script>
-<script src="nutrition-logic.js?v=3.4.1"></script>
-<script src="nutrition-ui.js?v=3.4.1"></script>
+<script src="nutrition-logic.js?v=3.4.6"></script>
+<script src="nutrition-ui.js?v=3.4.6"></script>
 <script src="performance-ui.js?v=3.3.88"></script>
 <link rel="stylesheet" href="performance.css?v=3.3.88">
 <script src="piliers-logic.js?v=3.4.3"></script>
-<script src="piliers-ui.js?v=3.4.4"></script>
+<script src="piliers-ui.js?v=3.4.6"></script>
 <script src="todo-ui.js?v=3.4.5"></script>
 <link rel="stylesheet" href="piliers.css?v=3.4.5">
 <style>
@@ -632,7 +632,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:43
     <button type="button" data-todo-retry hidden>Réessayer</button>
     <div data-todo-list role="region" aria-label="Liste des tâches"></div>
   </dialog>
-  <div id="lg-cockpit" data-nutrition-analysis="off"></div>
+  <div id="lg-cockpit" data-nutrition-analysis="on" data-nutrition-api="https://le-general-nutrition-api.vercel.app/api/nutrition-analyze"></div>
   <div id="lg-legacy" hidden inert aria-hidden="true">
   <!-- BLOC 1 : MÉTÉO -->
   <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -5748,7 +5748,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.5";
+const APP_VERSION = "3.4.6";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;

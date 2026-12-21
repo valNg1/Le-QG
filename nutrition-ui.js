@@ -11,7 +11,7 @@
  const consentId='performance-nutrition-analysis-consent';
  const analysisLabels={queued:'Photo enregistrée · analyse en cours',ready:'Apports estimés d’après la photo',uncertain:'Photo conservée · estimation impossible',failed:'Photo conservée · analyse indisponible',limited:'Photo conservée · limite d’analyses atteinte',cancelled:'Photo conservée · analyse annulée'};
  const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation personnelle',unknown:'Source non précisée'};
- function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp}={}){
+ function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto}={}){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
   const user=()=>{check();return db.collection('users').doc(uid);};
   const data=()=>user().collection('data');
@@ -29,6 +29,24 @@
    for(const kind of ['meal','photo']){
     const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
    }if(!date)result.push(data().doc(referenceId),data().doc(consentId));return result;
+  }
+  async function completeAnalysis(clean,meal,pic){
+   const revision=clean.photoRevision;
+   let outcome;
+   try{check();outcome=await analyzePhoto({date:clean.date,id:clean.id,revision});check();}
+   catch(_){outcome={state:'failed',revision};}
+   try{
+    check();
+    await db.runTransaction(async tx=>{
+     check();
+     const [current,activePhoto,consent]=await Promise.all([tx.get(meal),tx.get(pic),tx.get(data().doc(consentId))]);
+     check();const c=consent.data();
+     if(!current.exists||activePhoto.data()?.revision!==revision)return;
+     const valid=c?.enabled===true&&c.version===1&&c.provider==='openai';
+     const after=N.applyPhotoAnalysis(current.data(),revision,valid?outcome:{state:'cancelled',revision});
+     if(after)tx.set(meal,after);
+    });
+   }catch(_){/* Photo et données d’origine conservées en cas d’échec. */}
   }
   return {
    refs,analysisEnabled,
@@ -91,20 +109,21 @@
      if(withJob)batch.set(user().collection('nutritionAnalysisRequests').doc(clean.photoRevision),{
       date:clean.date,id:clean.id,state:'queued',createdAt:serverTimestamp(),
      });
-     if(cancelRevision)batch.delete(user().collection('nutritionAnalysisRequests').doc(cancelRevision));
+     if(cancelRevision&&!analyzePhoto)batch.delete(user().collection('nutritionAnalysisRequests').doc(cancelRevision));
      await batch.commit();check();
     };
-    try{await commit(queue);}catch(err){
+    try{await commit(queue&&!analyzePhoto);}catch(err){
      if(!queue||err?.code!=='permission-denied')throw err;
      clean.analysis={state:'failed',revision:clean.photoRevision,keys:[]};
      await commit(false);
     }
+    if(queue&&analyzePhoto)void completeAnalysis(clean,meal,pic);
     return clean;
    },
    async photo(date,id){const snap=await read(data().doc(N.photoId(date,id)));if(!snap.exists)return null;const p=snap.data();if(p.date!==date||p.id!==id)throw Error('Photo illisible.');return N.parsePhoto(p.jpeg);},
    async remove(date,id){
     check();const batch=db.batch(),pic=data().doc(N.photoId(date,id));
-    if(analysisEnabled){const version=(await read(pic)).data()?.revision;if(version)batch.delete(user().collection('nutritionAnalysisRequests').doc(version));}
+    if(analysisEnabled&&!analyzePhoto){const version=(await read(pic)).data()?.revision;if(version)batch.delete(user().collection('nutritionAnalysisRequests').doc(version));}
     batch.delete(data().doc(N.mealId(date,id)));batch.delete(pic);await batch.commit();check();
    }
   };

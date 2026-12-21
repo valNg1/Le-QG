@@ -7,7 +7,7 @@ const {chromium,devices}=require('playwright');
 
 test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
- assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"(?: data-nutrition-analysis="off")?><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
+ assert.match(html,/<div id="view-accueil"[^>]*>[\s\S]*?<div id="lg-cockpit"[^>]*><\/div>[\s\S]*?<div id="widgets-zone"><\/div>/);
  assert.doesNotMatch(html,/Transports IDF|transport-card/);
  assert.doesNotMatch(html,/Autres outils du Général/);
  assert.doesNotMatch(html,/tdf2026\.html|module-tdf_mod|id:\s*"tdf"|tdf:true/);
@@ -22,7 +22,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   if(!/^[a-z0-9._-]+$/i.test(file)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
   const mime=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'application/octet-stream';
   res.setHeader('content-type',mime+'; charset=utf-8');
-  return res.end(file==='index.html'?fs.readFileSync(file,'utf8').replace('data-nutrition-analysis="off"','data-nutrition-analysis="on"'):fs.readFileSync(file));
+  return res.end(fs.readFileSync(file));
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>server.close());
@@ -31,10 +31,22 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const page=await browser.newPage({...devices['iPhone 13'],browserName:undefined,serviceWorkers:'block'});
  page.setDefaultTimeout(5000);
  const origin='http://127.0.0.1:'+server.address().port;
- await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+ let allowResult;
+ const resultGate=new Promise(resolve=>{allowResult=resolve;});
+ const apiCalls=[];
+ await page.route('**/*',async route=>{
+  const request=route.request(),url=request.url();
+  if(url.startsWith(origin))return route.continue();
+  if(url!=='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze')return route.abort();
+  const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  const body=request.postDataJSON();apiCalls.push({body,authorization:request.headers().authorization});
+  await resultGate;
+  return route.fulfill({status:200,headers,json:{state:'ready',revision:body.revision,estimate:{protein:11,carbs:45,fat:6,fiber:8}}});
+ });
  await page.addInitScript(()=>{
   localStorage.setItem('legeneral_state_v2',JSON.stringify({name:'Test',onboarded:true,tachesPerso:[{id:'p1',title:'Priorité',star:true,done:false}],widgets:{env:true},annivs:[],events:[],mur:[],diner:{},teamIds:[],podcastIds:[]}));
-  const auth={currentUser:{uid:'fake-user'},onAuthStateChanged(fn){this.callback=fn;fn(this.currentUser);}};
+  const auth={currentUser:{uid:'fake-user',getIdToken:async()=> 'synthetic-browser-token'},onAuthStateChanged(fn){this.callback=fn;fn(this.currentUser);}};
   const day=()=>window.HealthLogic.lastDays(new Date(),1)[0];
   const id='00000000-0000-0000-0000-000000000001';
   const base='users/fake-user/data/';
@@ -45,9 +57,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
-  const referenceWatchers=new Set(), sleepWatchers=new Set(), mealWatchers=new Set(), imported=new Map();
+  const referenceWatchers=new Set(), sleepWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), photos=new Map();
   let consent=false;
-  window.completePhotoAnalysis=()=>{const found=[...meals].find(([,m])=>m.analysis?.state==='queued');if(!found)throw Error('Missing queued meal');const [key,m]=found;meals.set(key,{...m,protein:11,carbs:45,fat:6,fiber:8,analysis:{...m.analysis,state:'ready',keys:['protein','carbs','fat','fiber']}});persistFixture();mealWatchers.forEach(f=>f(list([])));};
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
   const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
   window.syncNight=()=>{imported.set(day(),{night:420,target:480});notifySleep();};
@@ -59,8 +70,10 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
+     if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
+     if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
      if(path===base+'tachesPerso')return snap('tachesPerso',{items:tasks});
      if(path==='users/fake-user')return snap('fake-user',{});
      if(path==='users/fake-user/memberships')return list([snap('FOYER01',{role:'member',status:'active'})]);
@@ -78,7 +91,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   }
   const database={collection:ref,async runTransaction(fn){const writes=[];const result=await fn({get:r=>r.get(),set:(r,value)=>writes.push([r,value])});for(const [r,value] of writes)await r.set(value);return result;},batch(){
    const ops=[];return {set(r,value){ops.push([r.path,value]);},async commit(){
-    for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});else saved.push({path,value});}
+    for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});else saved.push({path,value});}
     persistFixture();
    }};
   }};
@@ -350,9 +363,12 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByRole('button',{name:'Enregistrer le repas'}).click();
  await page.getByText('Photo enregistrée · analyse en cours.',{exact:true}).waitFor();
  const jobs=await page.evaluate(()=>saved.filter(x=>x.path.includes('/nutritionAnalysisRequests/')));
- assert.equal(jobs.length,1);
- await page.evaluate(()=>window.completePhotoAnalysis());
+ assert.equal(jobs.length,0);
+ allowResult();
  await page.getByText('Analyse terminée · graphique actualisé.',{exact:true}).waitFor();
+ assert.equal(apiCalls.length,1);
+ assert.equal(apiCalls[0].authorization,'Bearer synthetic-browser-token');
+ assert.deepEqual(Object.keys(apiCalls[0].body).sort(),['date','id','revision']);
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
  await page.locator('#pn-list').getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
  // Vérifie la relecture depuis le stockage : pas seulement le rendu de la session en cours.
