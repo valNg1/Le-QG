@@ -120,3 +120,11 @@ test('la routine donne des points intermédiaires sans attribuer zéro à une s�
  assert.deepEqual(P.mobilityKpi({...routine,done:false}),{points:13,provisional:false});
  assert.deepEqual(P.mobilityKpi({}),{points:null,provisional:false});
 });
+test('la lecture seule donne 8 points intermédiaires sans compléter le score global',()=>{
+ const mental={cognitive:true};
+ assert.deepEqual(P.mentalKpi(mental),{points:8,provisional:true});
+ assert.deepEqual(P.mentalKpi({emotion:true,cognitive:true}),{points:17,provisional:true});
+ assert.deepEqual(P.mentalKpi({social:false,cognitive:null}),{points:null,provisional:false});
+ assert.deepEqual(P.mentalKpi({social:false,emotion:false,cognitive:true}),{points:8,provisional:false});
+ assert.equal(P.dayScore({mental}).completed,0);
+});

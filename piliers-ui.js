@@ -14,6 +14,9 @@
  const bool=v=>v==='yes'?true:v==='no'?false:null;
  const plannedSession={endurance:'d’endurance',vo2:'de VO₂ max',force:'de renforcement'};
  const isAnswered=v=>typeof v==='boolean';
+ const answeredMental=(m={})=>[m.social,m.emotion,m.cognitive].filter(isAnswered).length;
+ const mentalCount=m=>{const n=answeredMental(m);return n+' '+(n===1?'réponse':'réponses')+' sur 3';};
+ const pillarKpi=(kind,score,row)=>kind==='mobility'?P.mobilityKpi(row.mobility):kind==='mental'?P.mentalKpi(row.mental):score;
  function progressLabel(kind,score,row){
   if(kind==='mobility'&&score.status==='partial'){
    const m=row.mobility||{};
@@ -21,8 +24,8 @@
    if(isAnswered(m.done))return 'Séance enregistrée. Renseigne aussi la routine pour calculer le score.';
   }
   if(kind==='mental'&&score.status==='partial'){
-   const m=row.mental||{},n=[m.social,m.emotion,m.cognitive].filter(isAnswered).length;
-   return n===1?'1 réponse sur 3 enregistrée. Les réponses manquantes ne valent pas zéro.':n+' réponses sur 3 enregistrées. Les réponses manquantes ne valent pas zéro.';
+   const n=answeredMental(row.mental);
+   return mentalCount(row.mental)+(n===1?' enregistrée.':' enregistrées.')+' Les réponses manquantes ne valent pas zéro.';
   }
   if(kind==='sleep'&&score.status==='partial')return 'Sieste enregistrée. Renseigne ou importe ta nuit pour calculer le score.';
   if(kind==='sleep'&&score.status==='unconfigured'&&score.hasNight)return 'Nuit enregistrée. Définis ta cible de repos pour calculer le score.';
@@ -147,12 +150,12 @@
   const bubbleSize=points=>Math.round(44+32*Math.sqrt((points??0)/25));
   function quadrant(pillars,gauge,prior,row){
    return `<div class="lg-grid lg-quadrant" role="group" aria-label="Quadrant des quatre piliers">${gauge}${P.KEYS.map(k=>{
-    const item=pillars[k], display=k==='mobility'?P.mobilityKpi(row.mobility):item;
+    const item=pillars[k], display=pillarKpi(k,item,row);
     const hasScore=!loading&&!failed&&display.points!==null,score=hasScore?display.points:null;
     const interim=hasScore&&display.provisional===true;
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
-    const status=loading||failed?'—':interim?'Routine enregistrée':hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
-    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim?'<small class="lg-mobility-provisional">Provisoire</small>':''}</span></button>`;
+    const status=loading||failed?'—':interim?(k==='mental'?'Provisoire':'Routine enregistrée'):hasScore?(k==='nutrition'?'Apports cumulés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
+    return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${score}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}</span></button>`;
    }).join('')}</div>`;
   }
   const icons={
@@ -171,12 +174,12 @@
    const mode=loading?'Calcul en cours':failed?'Données indisponibles':!hasScore?'Pas encore de score':d.completed<4?'Provisoire':'Complet';
    const regularity=r.measured?`Cible de repos atteinte : ${r.met} / ${r.measured} ${r.measured===1?'nuit comparée':'nuits comparées'}`:'Cible de repos non évaluée';
    const prior=previousScores;
-   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,k==='mobility'?P.mobilityKpi(row.mobility).points:d.pillars[k].points]))};
+   if(!loading&&!failed)previousScores={global:d.normalized,pillars:Object.fromEntries(P.KEYS.map(k=>[k,pillarKpi(k,d.pillars[k],row).points]))};
    const gauge=`<div class="lg-hero-row"><div class="lg-gauge">${ring(hasScore?d.normalized:null,prior?.global)}<strong>${hasScore?d.normalized:'—'}</strong>${hasScore?'<small>/ 100</small>':''}</div>
    <div class="lg-hero-text"><p class="lg-status">${mode}</p>${hasScore?`<p>${d.total} / ${d.possible} points</p>`:''}</div></div>`;
    return `<header class="lg-title"><h2>Performance durable</h2>
    ${quadrant(d.pillars,gauge,prior,row)}
-   <div class="lg-completeness">${!loading&&!failed?`<span>${d.completed} / 4 piliers renseignés</span><strong>${d.completed*25}%</strong>`:''}</div>
+   <div class="lg-completeness">${!loading&&!failed?`<span>${d.completed} / 4 piliers complets</span><strong>${d.completed*25}%</strong>`:''}</div>
    ${!loading&&!failed?`<div class="lg-completeness-track" aria-hidden="true">${P.KEYS.map(k=>`<i class="${k}${d.pillars[k].points!==null?' filled':''}"></i>`).join('')}</div>`:''}
    <p class="lg-score-note">Nutrition : apports cumulés, pas une note de qualité.</p></header>
    ${shortcuts()}
@@ -187,7 +190,7 @@
   }
   function detail(){
    const a=rows[selected]||{}, past=selected!==date, score=P.dayScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
-   const kpi=tab==='mobility'&&P.mobilityKpi(m);
+   const kpi=pillarKpi(tab,score,a);
    const detailScore=loading||failed?'—':kpi?.provisional?kpi.points+' / 25 · Provisoire':scoreLine(score);
    const progress=loading||failed?'':progressLabel(tab,score,a);
    const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement']];

@@ -45,9 +45,15 @@
   if(final.status==='partial'&&completedRoutine)return {points:points(1/2),provisional:true};
   return {points:final.points,provisional:false};
  }
- function mentalScore({social,emotion,cognitive}={}){
-  const values=[social,emotion,cognitive].filter(boolean);
+ const mentalAnswers=({social,emotion,cognitive}={})=>[social,emotion,cognitive].filter(boolean);
+ function mentalScore(input){
+  const values=mentalAnswers(input);
   return result(values.filter(Boolean).length/3,values.length,3);
+ }
+ function mentalKpi(input){
+  const final=mentalScore(input),earned=mentalAnswers(input).filter(Boolean).length;
+  if(final.status==='partial'&&earned>0)return {points:points(earned/3),provisional:true};
+  return {points:final.points,provisional:false};
  }
  function dayScore(inputs={}){
   const pillars={sleep:sleepScore(inputs.sleep),nutrition:nutritionScore(inputs.nutrition),mobility:mobilityScore(inputs.mobility),mental:mentalScore(inputs.mental)};
@@ -77,7 +83,7 @@
   if(p.mobility.points===null)return {id:'mobility',tab:'mobility',label:'Noter ma mobilité',hint:'Indique si tu as fait ta routine ou une séance prévue.',focus:'routine'};
   if(p.mental.points===null){
    const mental=inputs.mental||{};
-   const prompts=[['social','Appel, message ou rencontre : indique ce que tu as fait.'],['emotion','As-tu pris un moment pour rire ou noter une émotion ?'],['cognitive','Lecture ou projet : note l’action que tu as faite.']];
+   const prompts=[['social','Note un appel, un message ou une rencontre.'],['emotion','As-tu pris un moment pour rire ou noter une émotion ?'],['cognitive','Lecture ou projet : note l’action que tu as faite.']];
    const [focus,hint]=prompts.find(([key])=>!boolean(mental[key]))||prompts[0];
    return {id:'mental',tab:'mental',label:'Compléter mon suivi mental',hint,focus};
   }
@@ -90,5 +96,5 @@
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,mobilityKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,dayScore,weekScore,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });

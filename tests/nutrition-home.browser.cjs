@@ -92,7 +92,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
  const gauge=page.locator('.lg-gauge');
  await gauge.getByText('—',{exact:true}).waitFor();
- await page.getByText('0 / 4 piliers renseignés',{exact:true}).waitFor();
+ await page.getByText('0 / 4 piliers complets',{exact:true}).waitFor();
  const firstAction=page.getByRole('button',{name:'Importer ma nuit',exact:true});
  const [firstActionBox,navBox]=await Promise.all([firstAction.boundingBox(),nav.boundingBox()]);
  assert.ok(firstActionBox.y+firstActionBox.height<navBox.y,'the first action is above the navigation on a phone');
@@ -189,11 +189,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('input[name=night]').inputValue(),'405');
 
  await page.getByRole('button',{name:'Mental',exact:true}).click();
- await page.locator('select[name=social]').selectOption('yes');
- await page.locator('select[name=emotion]').selectOption('no');
+ await page.locator('select[name=cognitive]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('À compléter',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor({timeout:4000});
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ const mentalTile=page.locator('.lg-tile.mental');
+ assert.match(await mentalTile.innerText(),/8\/25/);
+ await mentalTile.getByText('Provisoire',{exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  await page.locator('select[name=routine]').selectOption('yes');
  await page.locator('select[name=plan]').selectOption('endurance');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -203,7 +206,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('.lg-tile.mobility').getByText('Routine enregistrée',{exact:true}).waitFor();
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/13\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
- await page.getByText('2 / 4 piliers renseignés',{exact:true}).waitFor();
+ await page.getByText('2 / 4 piliers complets',{exact:true}).waitFor();
 
  await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
@@ -265,7 +268,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  assert.match(await page.locator('.lg-tile.sleep').innerText(),/23\/25/);
  assert.equal(await page.locator('.lg-hero-text').getByText('Provisoire',{exact:true}).count(),1);
- assert.equal(await page.getByText('3 / 4 piliers renseignés',{exact:true}).count(),1);
+ assert.equal(await page.getByText('3 / 4 piliers complets',{exact:true}).count(),1);
  assert.match(await page.locator('[data-lg-regularity]').innerText(),/2\/7 nuits suivies/);
  assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  for(const [width,height] of [[320,640],[360,640],[412,780],[430,844]]){
@@ -325,8 +328,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
  assert.equal(await page.locator('[name=done]').inputValue(),'yes');
  await nav.getByRole('button',{name:'Mental',exact:true}).click();
- await page.getByText('2 réponses sur 3 enregistrées. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
- assert.equal(await page.locator('[name=social]').inputValue(),'yes');
+ await page.getByText('1 réponse sur 3 enregistrée. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=cognitive]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=social]').inputValue(),'');
+ assert.equal(await page.locator('[name=emotion]').inputValue(),'');
+ await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
