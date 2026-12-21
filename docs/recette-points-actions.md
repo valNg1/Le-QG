@@ -1,0 +1,7 @@
+# Recette : points acquis et actions du jour
+- Accueil : somme des quatre scores visibles, au maximum 100. Aucun point imputé aux données absentes. Barre indépendante : moyenne des taux de saisie par pilier (nuit sur 1, repas sur 4, mobilité routine et séance si prévue, réponses mentales sur 3).
+- Nutrition : parts de repères du jour 25/35/30/10, mêmes 6,25 points possibles par repas. Regrouper les saisies de même type. Les boissons et autres restent dans les totaux du journal mais ne créent pas un cinquième repas.
+- Calcul : quatre apports à poids égal ; zone de plein crédit entre 80 et 120 % du repère par repas (fibres : plancher de 80 %, pas de pénalité au-dessus). En dehors, la part de points décroît proportionnellement. Apport inconnu : pas de note pour cet apport ; repas provisoire. Seuils de l'app, pas des recommandations médicales.
+- Tendance : compare les apports connus aux seules parts des repas saisis, agrégées par apport ; ne pas assimiler glucides et sucres ajoutés. Pas de comparaison sans repères.
+- Actions restantes : mobilité (routine + séance explicitement prévue ou à planifier), mental (activités pas encore faites), sommeil si la nuit manque. Nutrition affiche la tendance ou une action pour démarrer la saisie.
+- Garder le journal, Santé Connect et le réglage de l’analyse photo inchangés. Conserver les anciens scores Nutrition identifiés comme tels. Vérifier une journée partielle, le rechargement, les largeurs mobiles et la navigation. Recette isolée, pas de fusion avant le feu vert du PO.

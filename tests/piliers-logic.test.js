@@ -128,3 +128,58 @@ test('la lecture seule donne 8 points intermédiaires sans compléter le score g
  assert.deepEqual(P.mentalKpi({social:false,emotion:false,cognitive:true}),{points:8,provisional:false});
  assert.equal(P.dayScore({mental}).completed,0);
 });
+
+test('la jauge additionne les quatre bulles et la barre suit les saisies partielles',()=>{
+ const input={
+  sleep:{night:432,target:450},
+  nutrition:{progress:[16,16,16,16],mealPlan:{score:4,logged:1}},
+  mobility:{routine:true,plan:'endurance',done:null},
+  mental:{cognitive:true},
+ };
+ const c=P.cockpitScore(input);
+ assert.equal(c.total,49);
+ assert.equal(c.coverage,52);
+ assert.deepEqual(c.tracking,{sleep:1,nutrition:0.25,mobility:0.5,mental:1/3});
+ assert.equal(P.cockpitScore().total,null);
+ assert.equal(P.cockpitScore({mental:{social:false,emotion:false,cognitive:false}}).total,0);
+});
+
+test('les parts de repères diffèrent mais chaque type de repas rapporte au maximum 6,25',()=>{
+ const ref={mode:'custom',protein:100,carbs:200,fat:100,fiber:40};
+ const split={'Petit déjeuner':.25,'Déjeuner':.35,'Dîner':.30,'Collation':.10};
+ const meals=Object.entries(split).map(([type,p])=>({type,protein:100*p,carbs:200*p,fat:100*p,fiber:40*p}));
+ const plan=P.nutritionMealPlan([...meals,{type:'Boisson',carbs:30}],ref);
+ assert.deepEqual(plan.slots.map(x=>x.points),[6.25,6.25,6.25,6.25]);
+ assert.equal(plan.logged,4);
+ assert.equal(plan.score,25);
+ assert.equal(P.nutritionMealPlan([{type:'Petit déjeuner',hasPhoto:true}],ref).score,null);
+ assert.equal(P.nutritionMealPlan(meals,{mode:'none'}).score,null);
+});
+
+test('un repas fractionné ne compte qu’une fois et inconnus distincts des apports mesurés',()=>{
+ const ref={mode:'custom',protein:100,carbs:200,fat:100,fiber:40};
+ const plan=P.nutritionMealPlan([
+  {type:'Petit déjeuner',protein:12.5,carbs:25},
+  {type:'Petit déjeuner',protein:12.5,carbs:25},
+  {type:'Dîner',protein:0},
+ ],ref);
+ assert.equal(plan.logged,2);
+ assert.equal(plan.slots[0].points,3.13);
+ assert.equal(plan.slots[0].values.filter(x=>x.total!==null).length,2);
+ assert.equal(plan.slots[1].points,null);
+ assert.equal(plan.slots[2].points,0);
+ assert.equal(plan.score,3.13);
+ assert.equal(plan.trends.find(x=>x.key==='carbs').status,'aligned');
+ assert.equal(plan.trends.find(x=>x.key==='fat').status,'unknown');
+});
+
+test('les seules actions listées correspondent aux choses restant à faire',()=>{
+ const input={sleep:{night:432,target:450},mobility:{routine:true,plan:'endurance'},mental:{cognitive:true}};
+ const actions=P.remainingActions(input);
+ assert.deepEqual(actions.map(s=>s.id),['session','mental-social','mental-emotion']);
+ assert.match(actions[0].label,/endurance/i);
+ assert.equal(actions[0].focus,'done');
+ const empty=P.remainingActions({});
+ assert.ok(empty.some(a=>a.id==='routine')&&empty.some(a=>a.id==='session-plan'));
+ assert.deepEqual(P.remainingActions({sleep:input.sleep,mobility:{routine:true,plan:'endurance',done:true},mental:{social:true,emotion:true,cognitive:true}}),[]);
+});

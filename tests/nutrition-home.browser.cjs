@@ -92,8 +92,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('#lg-p1').textContent(),'1');
  const gauge=page.locator('.lg-gauge');
  await gauge.getByText('—',{exact:true}).waitFor();
- await page.getByText('0 / 4 piliers complets',{exact:true}).waitFor();
- const firstAction=page.getByRole('button',{name:'Importer ma nuit',exact:true});
+ await page.getByText('6 % renseigné',{exact:true}).waitFor();
+ const firstAction=page.getByRole('button',{name:'Renseigner ma nuit',exact:true});
  const [firstActionBox,navBox]=await Promise.all([firstAction.boundingBox(),nav.boundingBox()]);
  assert.ok(firstActionBox.y+firstActionBox.height<navBox.y,'the first action is above the navigation on a phone');
  await firstAction.click();
@@ -102,7 +102,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).count(),0);
  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome Android'}));
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await page.getByRole('button',{name:'Importer ma nuit',exact:true}).click();
+ await page.getByRole('button',{name:'Renseigner ma nuit',exact:true}).click();
  const deepLink=await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).getAttribute('href');
  assert.match(deepLink,/^intent:\/\/sleep#Intent;scheme=legeneral;package=org\.legeneral\.pas;/);
  assert.ok(decodeURIComponent(deepLink).includes('github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk'));
@@ -124,15 +124,15 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.evaluate(()=>window.changeReferenceFromAnotherSession('workshop'));
- await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
- assert.match(await dietCard.innerText(),/7\/25/);
+ await dietCard.getByText('Provisoire',{exact:true}).waitFor();
+ assert.match(await dietCard.innerText(),/\d+,\d+\/25/);
  const motion=await dietCard.locator('.lg-bubble').evaluate(el=>({reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,name:getComputedStyle(el).animationName,changed:el.classList.contains('lg-bubble-animated')}));
  assert.deepEqual(motion,{reduced:true,name:'none',changed:true});
  await page.emulateMedia({reducedMotion:'no-preference'});
 
  const quadrant=page.getByRole('group',{name:'Quadrant des quatre piliers'});
  assert.equal(await quadrant.locator('.lg-gauge').count(),1);
- await page.getByText('Nutrition : apports cumulés, pas une note de qualité.').waitFor();
+ await page.getByText('Nutrition : jusqu’à 6,25 points par repas.').waitFor();
  assert.equal(await shortcuts.locator('svg').count(),4);
  await quadrant.locator(".lg-tile.nutrition .lg-bubble").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
  const geometry=await quadrant.locator('.lg-tile').evaluateAll(nodes=>nodes.map(el=>{
@@ -150,18 +150,18 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await quadrant.getByRole('button',{name:/Sommeil.*Non renseigné/}).click();
  await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
+ await dietCard.getByText('Provisoire',{exact:true}).waitFor();
  for(const [key,name] of [['nutrition','Nutrition'],['mobility','Mobilité'],['mental','Mental']]){
   await quadrant.locator('.lg-tile.'+key).click();
   await page.getByRole('heading',{name,exact:true}).waitFor();
-  if(key==='nutrition')await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).and(page.locator(':enabled')).waitFor();
+  if(key==='nutrition'){await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).and(page.locator(':enabled')).waitFor();await page.getByText(/Points par repas/).click();await page.getByText(/Petit déjeuner ·.*6,25/).waitFor();}
   await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  }
 
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('none',false);window.dispatchEvent(new Event('pageshow'));});
  await dietCard.getByText('Repère à définir',{exact:true}).waitFor();
  await page.evaluate(()=>{window.changeReferenceFromAnotherSession('workshop',false);window.dispatchEvent(new Event('focus'));});
- await dietCard.getByText('Apports cumulés',{exact:true}).waitFor();
+ await dietCard.getByText('Provisoire',{exact:true}).waitFor();
 
  await page.getByRole('button',{name:'30 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),30);
@@ -206,7 +206,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('.lg-tile.mobility').getByText('Routine enregistrée',{exact:true}).waitFor();
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/13\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
- await page.getByText('2 / 4 piliers complets',{exact:true}).waitFor();
+ await page.getByText('52 % renseigné',{exact:true}).waitFor();
+ const points=Number((await dietCard.locator('.lg-bubble strong').innerText()).split('/')[0].replace(',','.'));
+ assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR').format(24+13+8+points));
+ assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion']);
+ assert.match(await page.locator('[data-lg-nutrition-trend]').innerText(),/Glucides : au-dessus/);
+ await page.getByRole('button',{name:'Séance prévue : Endurance',exact:true}).click();
+ assert.equal(await page.locator('[name=done]').evaluate(el=>document.activeElement===el),true);
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
 
  await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
@@ -267,14 +274,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.match(await page.locator('#lg-detail-score').innerText(),/23 \/ 25/);
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  assert.match(await page.locator('.lg-tile.sleep').innerText(),/23\/25/);
- assert.equal(await page.locator('.lg-hero-text').getByText('Provisoire',{exact:true}).count(),1);
- assert.equal(await page.getByText('3 / 4 piliers complets',{exact:true}).count(),1);
+ assert.equal(await page.locator('.lg-hero-text').getByText('Points acquis',{exact:true}).count(),1);
+ assert.match(await page.locator('.lg-completeness').innerText(),/Progression des saisies/);
  assert.match(await page.locator('[data-lg-regularity]').innerText(),/2\/7 nuits suivies/);
  assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  for(const [width,height] of [[320,640],[360,640],[412,780],[430,844]]){
   await page.setViewportSize({width,height});
   await page.evaluate(()=>window.scrollTo(0,0));
-  const [action,navEdge]=await Promise.all([page.locator('.lg-today-action button').boundingBox(),nav.boundingBox()]);
+  const [action,navEdge]=await Promise.all([page.locator('.lg-today-action button').first().boundingBox(),nav.boundingBox()]);
   assert.ok(action.y+action.height<=navEdge.y,'first action visible before scroll at '+width+'×'+height);
   assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'no cockpit overflow at '+width);
   const boxes=await page.locator('.lg-quadrant .lg-tile,.lg-gauge').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
