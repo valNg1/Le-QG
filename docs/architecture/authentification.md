@@ -177,3 +177,10 @@ Inchangé dans son principe : `state.isSuperAdmin` (dérivé du champ
 `isSuperAdmin` sur `users/{uid}`) gate l'accès au panneau qui liste tous
 les foyers et permet de les suspendre/réactiver. Attribué à la main dans
 Firestore Console (jamais via l'app).
+
+## Inscription libre (v3.4.16)
+- Décision PO du 22/12/2026 : plus d'invitation ni de courriel vérifié obligatoire. Créer un compte ouvre directement son espace personnel.
+- `resolvePersonalScreen` : un compte connecté sans accès renvoie `beta-redeem` ; le client écrit `users/{uid}/betaAccess/default {open:true, activatedAt}` (une seule fois, propriétaire uniquement) et crée le profil `users/{uid}` s'il manque.
+- Les anciens liens `#invitation=…` / `#beta=…` ouvrent simplement l'onglet « Créer un compte ». La collection `betaInvites` n'est plus utilisée (toujours fermée aux clients).
+- Les règles Firestore doivent être publiées avant que de nouveaux comptes puissent s'activer.
+- Risque assumé : l'accès est ouvert à tous. Surveiller les créations de comptes ; si besoin, ajouter App Check ou reCAPTCHA.

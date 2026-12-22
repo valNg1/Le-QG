@@ -293,11 +293,19 @@ test('un lien bêta attend un compte et un courriel vérifiés, sans changer les
 
 test('la V2 ne route jamais vers une création ou une adhésion à un foyer', () => {
   const {resolvePersonalScreen}=require('../auth-logic');
-  const user={uid:'ami'}, invite='a'.repeat(48);
+  const user={uid:'ami'};
   assert.equal(resolvePersonalScreen(null,{}),'login');
-  assert.equal(resolvePersonalScreen(user,{hasProfile:true}),'invite-required');
   assert.equal(resolvePersonalScreen(user,{hasProfile:true,legacyActive:true}),'app');
   assert.equal(resolvePersonalScreen(user,{active:true}),'profile-setup');
-  assert.equal(resolvePersonalScreen(user,{invite}),'beta-verify');
-  assert.equal(resolvePersonalScreen(user,{invite,verified:true}),'beta-redeem');
+});
+
+test('inscription libre : un compte connecté sans accès ouvre son espace, sans invitation ni courriel vérifié', () => {
+  const {resolvePersonalScreen}=require('../auth-logic');
+  const user={uid:'ami'};
+  assert.equal(resolvePersonalScreen(user,{}),'beta-redeem');
+  assert.equal(resolvePersonalScreen(user,{hasProfile:true}),'beta-redeem');
+  assert.equal(resolvePersonalScreen(user,{verified:false}),'beta-redeem');
+  assert.notEqual(resolvePersonalScreen(user,{}),'invite-required');
+  assert.notEqual(resolvePersonalScreen(user,{}),'beta-verify');
+  assert.equal(resolvePersonalScreen(user,{active:true,hasProfile:true}),'app');
 });

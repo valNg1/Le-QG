@@ -5430,7 +5430,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.15";
+const APP_VERSION = "3.4.16";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
@@ -5584,7 +5584,6 @@ let authPass = 0;
 let loginMode = "login"; // "login" | "signup"
 
 function setLoginMode(mode) {
-  if (!betaInvite && mode === "signup") mode = "login";
   loginMode = mode;
   const subtitle = document.getElementById("login-subtitle");
   const submitBtn = document.getElementById("login-submit-btn");
@@ -5596,12 +5595,12 @@ function setLoginMode(mode) {
     if (toggleBtn) toggleBtn.textContent = "Déjà un compte ? Connecte-toi";
     if (forgotBtn) forgotBtn.style.display = "none";
   } else {
-    if (subtitle) subtitle.textContent = betaInvite ? "Connecte-toi pour activer ton invitation" : "Connecte-toi à ton espace personnel";
+    if (subtitle) subtitle.textContent = "Connecte-toi à ton espace personnel";
     if (submitBtn) submitBtn.textContent = "Se connecter";
     if (toggleBtn) toggleBtn.textContent = "Créer un compte";
     if (forgotBtn) forgotBtn.style.display = "block";
   }
-  if (toggleBtn) toggleBtn.style.display = betaInvite ? "block" : "none";
+  if (toggleBtn) toggleBtn.style.display = "block";
   const errEl = document.getElementById("login-error");
   const resetMsgEl = document.getElementById("login-reset-msg");
   if (errEl) errEl.style.display = "none";
@@ -5624,7 +5623,7 @@ function wireLoginForm() {
     const password = document.getElementById("login-password")?.value || "";
     const btn = document.getElementById("login-submit-btn");
 
-    if (loginMode === "signup" && betaInvite) {
+    if (loginMode === "signup") {
       const check = AuthLogic.validateSignupForm(email, password);
       if (!check.valid) {
         if (errEl) {
@@ -5754,25 +5753,31 @@ async function handleAuthStateChange(user) {
   }
 
   const hasHousehold = AuthLogic.activeMemberships(memberships).length > 0;
+  if (!userDoc && !hasHousehold && !betaActive) {
+    try {
+      await userRef.set({ email: user.email || "", isSuperAdmin: false, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      userDoc = { email: user.email || "", isSuperAdmin: false };
+    } catch (e) {
+      console.log("personal profile creation error:", e.code, e.message);
+      if (stillCurrent()) showAuthScreen("connection-error-screen");
+      return;
+    }
+  }
   if (betaActive || hasHousehold) clearBetaInvite();
   let solo = betaActive && !hasHousehold;
   useStateKey(solo ? AuthLogic.betaStorageKey(user.uid) : STORAGE_KEY);
   const resolve = () => AuthLogic.resolvePersonalScreen(user, {
-    active: solo, legacyActive: !!userDoc && hasHousehold, invite: userDoc ? betaInvite : "",
-    verified: user.emailVerified, hasProfile: !!(state.name && state.onboarded)
+    active: solo, legacyActive: !!userDoc && hasHousehold,
+    hasProfile: !!(state.name && state.onboarded)
   });
   let screen = resolve();
-  if (screen === "beta-verify") {
-    showBetaStatus("Confirme ton adresse e-mail pour ouvrir ton espace personnel.", true);
-    return;
-  }
   if (screen === "beta-redeem") {
     showBetaStatus("Activation de ton espace personnel…");
     try {
       await user.getIdToken(true);
       if (!stillCurrent()) return;
       const accessRef = userRef.collection("betaAccess").doc("default");
-      try { await accessRef.set({invite: betaInvite, activatedAt: firebase.firestore.FieldValue.serverTimestamp()}); }
+      try { await accessRef.set({open: true, activatedAt: firebase.firestore.FieldValue.serverTimestamp()}); }
       catch (err) {
         if (!(await accessRef.get({source:"server"})).exists) throw err;
       }
@@ -5782,9 +5787,7 @@ async function handleAuthStateChange(user) {
       useStateKey(AuthLogic.betaStorageKey(user.uid));
       screen = resolve();
     } catch (e) {
-      if (stillCurrent()) showBetaStatus(e.code === "permission-denied"
-        ? "Ce lien est invalide ou a expiré. Demande un nouveau lien à la personne qui t’a invité."
-        : "Activation indisponible. Rouvre ton lien dans quelques instants.");
+      if (stillCurrent()) showBetaStatus("Activation indisponible pour le moment. Réessaie dans quelques instants.");
       return;
     }
   }

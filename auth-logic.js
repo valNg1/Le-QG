@@ -64,11 +64,12 @@
 
   // Parcours V2. Une autorisation historique ouvre seulement l'espace
   // personnel : aucune étape d'adhésion n'est accessible.
-  function resolvePersonalScreen(user, {active=false, legacyActive=false, invite="", verified=false, hasProfile=false}={}) {
+  // Inscription libre : un compte connecté sans accès ouvre lui-même son
+  // espace personnel ("beta-redeem"), sans invitation ni courriel vérifié.
+  function resolvePersonalScreen(user, {active=false, legacyActive=false, hasProfile=false}={}) {
     if (!user) return "login";
     if (active || legacyActive) return hasProfile ? "app" : "profile-setup";
-    if (/^[a-f0-9]{48}$/.test(invite)) return verified ? "beta-redeem" : "beta-verify";
-    return "invite-required";
+    return "beta-redeem";
   }
 
   // Un utilisateur est admin d'un foyer précis ("code") si son adhésion

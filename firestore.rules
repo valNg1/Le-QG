@@ -57,16 +57,16 @@ service cloud.firestore {
       allow delete: if false;
 
       // Accès solo durable, distinct de tout rôle et de toute adhésion.
+      // Inscription libre : le titulaire ouvre lui-même son espace, une
+      // seule fois. Aucune invitation ni courriel vérifié requis ; l'accès
+      // reste limité à ses propres données (aucun foyer, aucun rôle).
       match /betaAccess/default {
         allow get: if request.auth != null && request.auth.uid == uid;
         allow create: if request.auth != null && request.auth.uid == uid &&
-          request.auth.token.email_verified == true &&
           exists(/databases/$(database)/documents/users/$(uid)) &&
-          request.resource.data.keys().hasOnly(['invite', 'activatedAt']) &&
-          request.resource.data.invite is string &&
-          request.resource.data.invite.matches('^[a-f0-9]{48}$') &&
-          request.resource.data.activatedAt == request.time &&
-          betaInviteIsOpen(request.resource.data.invite);
+          request.resource.data.keys().hasOnly(['open', 'activatedAt']) &&
+          request.resource.data.open == true &&
+          request.resource.data.activatedAt == request.time;
       }
 
       // ─── users/{uid}/data/{docId} ─────────────────────────────────

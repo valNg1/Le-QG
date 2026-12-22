@@ -478,36 +478,29 @@ test("job photo : propriétaire et consentement, version atomique ; statut et qu
  await assertFails(user(owner).collection("nutritionAnalysisQuota").doc(date).set({count:0}));
 });
 
-test("bêta : accès individuel uniquement avec invitation valide et adresse confirmée", async () => {
-  const valid = "e".repeat(48), expired = "f".repeat(48), disabled = "0".repeat(48);
-  const timestamp = new Date(Date.now()+3600000);
+test("inscription libre : chacun ouvre son propre espace solo, sans invitation ni courriel vérifié", async () => {
   await testEnv.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
-    for (const [token,doc] of [[valid,{enabled:true,expiresAt:timestamp}],[expired,{enabled:true,expiresAt:new Date(0)}],[disabled,{enabled:false,expiresAt:timestamp}]]) {
-      await db.collection("betaInvites").doc(token).set(doc);
-    }
-    for (const uid of ["betaAlice","betaBob"]) {
+    for (const uid of ["openAlice","openBob"]) {
       await db.collection("users").doc(uid).set({email:uid+"@example.com",isSuperAdmin:false});
     }
   });
-  const a = testEnv.authenticatedContext("betaAlice",{email_verified:true}).firestore();
-  const b = testEnv.authenticatedContext("betaBob",{email_verified:true}).firestore();
-  const unverified = testEnv.authenticatedContext("betaAlice",{email_verified:false}).firestore();
+  const ts = () => require("firebase/compat/app").default.firestore.FieldValue.serverTimestamp();
+  const a = testEnv.authenticatedContext("openAlice",{email_verified:false}).firestore();
+  const b = testEnv.authenticatedContext("openBob").firestore();
+  const anon = testEnv.unauthenticatedContext().firestore();
   const access = (db,uid) => db.doc("users/"+uid+"/betaAccess/default");
-  const payload = invite => ({invite,activatedAt:require("firebase/compat/app").default.firestore.FieldValue.serverTimestamp()});
+  await assertFails(access(anon,"openAlice").set({open:true,activatedAt:ts()}));
+  await assertFails(access(a,"openBob").set({open:true,activatedAt:ts()}));
+  await assertFails(access(a,"openAlice").set({open:false,activatedAt:ts()}));
+  await assertFails(access(a,"openAlice").set({open:true,activatedAt:new Date(0)}));
+  await assertFails(access(a,"openAlice").set({open:true,activatedAt:ts(),role:"admin"}));
+  await assertSucceeds(access(a,"openAlice").set({open:true,activatedAt:ts()}));
+  await assertSucceeds(access(b,"openBob").set({open:true,activatedAt:ts()}));
+  await assertFails(access(a,"openAlice").set({open:true,activatedAt:ts()}));
+  await assertFails(access(b,"openAlice").get());
   await assertFails(a.collection("betaInvites").get());
-  await assertFails(a.doc("betaInvites/"+valid).get());
-  await assertFails(a.doc("betaInvites/"+valid).update({expiresAt:new Date(Date.now()+7200000)}));
-  await assertFails(access(a,"betaBob").set(payload(valid)));
-  await assertFails(access(unverified,"betaAlice").set(payload(valid)));
-  await assertFails(access(a,"betaAlice").set(payload("9".repeat(48))));
-  await assertFails(access(a,"betaAlice").set(payload(expired)));
-  await assertFails(access(a,"betaAlice").set(payload(disabled)));
-  await assertSucceeds(access(a,"betaAlice").set(payload(valid)));
-  await assertSucceeds(access(b,"betaBob").set(payload(valid)));
-  await assertFails(access(a,"betaAlice").set(payload(valid)));
-  await assertFails(access(b,"betaAlice").get());
-  await assertSucceeds(a.doc("users/betaAlice/data/performance-meal-sample").set({protein:10}));
-  await assertFails(b.doc("users/betaAlice/data/performance-meal-sample").get());
-  await assertFails(a.doc("users/betaAlice/memberships/SOLO12").set({role:"admin",status:"active"}));
+  await assertSucceeds(a.doc("users/openAlice/data/performance-meal-sample").set({protein:10}));
+  await assertFails(b.doc("users/openAlice/data/performance-meal-sample").get());
+  await assertFails(a.doc("users/openAlice/memberships/SOLO12").set({role:"admin",status:"active"}));
 });
