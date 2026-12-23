@@ -255,13 +255,18 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await mentalTile.getByText('Provisoire',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  await page.locator('select[name=routine]').selectOption('yes');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
+ await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  await page.locator('select[name=plan]').selectOption('endurance');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('13 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
  await page.getByText('Routine enregistrée : faite. Séance d’endurance à renseigner pour finaliser le score.',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  await page.locator('.lg-tile.mobility').getByText('Routine enregistrée',{exact:true}).waitFor();
- assert.match(await page.locator('.lg-tile.mobility').innerText(),/13\/25/);
+ assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
  await page.getByText('52 % renseigné',{exact:true}).waitFor();
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
@@ -272,7 +277,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.notEqual(stack[0].color,stack[1].color);
 
  const points=Number((await dietCard.locator('.lg-bubble strong').innerText()).split('/')[0].replace(',','.'));
- assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(24+13+8+points));
+ assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(24+12.5+8+points));
  assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion']);
  assert.match(await page.locator('[data-lg-nutrition-trend]').innerText(),/Glucides : au-dessus/);
  await page.getByRole('button',{name:'Séance prévue : Endurance',exact:true}).click();
@@ -287,7 +292,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('[name=plan]').selectOption({label:'Assouplissement / Yoga'});
  await page.locator('[name=done]').selectOption('');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('13 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
  await page.getByText('Routine enregistrée : faite. Séance d’assouplissement / yoga à renseigner pour finaliser le score.',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  await page.getByRole('button',{name:'Séance prévue : Assouplissement / Yoga',exact:true}).click();

@@ -27,9 +27,9 @@ test('une sieste sans nuit connue est partielle et non notée',()=>{
  assert.equal(s.points,null);
 });
 
-test('51/75 devient 68/100 provisoire ; le mental incomplet ne compte pas',()=>{
+test('50,5/75 devient 67/100 provisoire ; le mental incomplet ne compte pas',()=>{
  const day=P.dayScore({sleep:{night:360,target:450},nutrition:{progress:[72,72,72,72]},mobility:{routine:true,plan:'force',done:false},mental:{social:true}});
- assert.deepEqual([day.total,day.possible,day.normalized,day.completed],[51,75,68,3]);
+ assert.deepEqual([day.total,day.possible,day.normalized,day.completed],[50.5,75,67,3]);
  assert.equal(day.pillars.mental.points,null);
 });
 
@@ -49,10 +49,10 @@ test('la nutrition réutilise les repères sans compter les photos seules ni ré
  assert.equal(P.nutritionProgress(t,{mode:'none'}),null);
 });
 
-test('mobilité: une séance non prévue ne pénalise pas, une séance prévue compte à part',()=>{
- assert.equal(P.dayScore({mobility:{routine:true}}).pillars.mobility.points,25);
- assert.equal(P.dayScore({mobility:{routine:true,plan:'endurance',done:false}}).pillars.mobility.points,13);
- assert.equal(P.dayScore({mobility:{routine:false,plan:'vo2',done:true}}).pillars.mobility.points,13);
+test('mobilité: 12,5 points par action réalisée, sans crédit automatique de séance',()=>{
+ assert.equal(P.dayScore({mobility:{routine:true}}).pillars.mobility.points,12.5);
+ assert.equal(P.dayScore({mobility:{routine:true,plan:'endurance',done:false}}).pillars.mobility.points,12.5);
+ assert.equal(P.dayScore({mobility:{routine:false,plan:'vo2',done:true}}).pillars.mobility.points,12.5);
 });
 
 test('mental: zéro déclaré est distinct de manquant et aucun point négatif',()=>{
@@ -94,14 +94,14 @@ test('un vrai 0 est mesuré ; la prochaine action privilégie la nuit manquante'
  assert.equal(P.nextAction(d).id,'sleep-import');
  const s=P.dayScore({sleep:{night:480}});
  assert.equal(P.nextAction(s).id,'sleep-target');
- const full=P.dayScore({sleep:{night:480,target:450},nutrition:{progress:[100,100,100,100]},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}});
+ const full=P.dayScore({sleep:{night:480,target:450},nutrition:{progress:[100,100,100,100]},mobility:{routine:true,plan:'yoga',done:true},mental:{social:true,emotion:true,cognitive:false}});
  assert.equal(P.nextAction(full).id,'mental-practice');
- const all=P.dayScore({sleep:{night:480,target:450},nutrition:{progress:[100,100,100,100]},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:true}});
+ const all=P.dayScore({sleep:{night:480,target:450},nutrition:{progress:[100,100,100,100]},mobility:{routine:true,plan:'yoga',done:true},mental:{social:true,emotion:true,cognitive:true}});
  assert.equal(P.nextAction(all).id,'history');
 });
 
 test('les apports en cours de journée ne deviennent pas une contre-performance',()=>{
- const inputs={sleep:{night:480,target:480},nutrition:{progress:[12,20,16,16]},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:true}};
+ const inputs={sleep:{night:480,target:480},nutrition:{progress:[12,20,16,16]},mobility:{routine:true,plan:'yoga',done:true},mental:{social:true,emotion:true,cognitive:true}};
  const score=P.dayScore(inputs);
  assert.equal(score.pillars.nutrition.points,4);
  assert.equal(score.normalized,79);
@@ -112,12 +112,12 @@ test('les apports en cours de journée ne deviennent pas une contre-performance'
 
 test('la routine donne des points intermédiaires sans attribuer zéro à une séance inconnue',()=>{
  const routine={routine:true,plan:'endurance',done:null};
- assert.deepEqual(P.mobilityKpi(routine),{points:13,provisional:true});
+ assert.deepEqual(P.mobilityKpi(routine),{points:12.5,provisional:true});
  assert.equal(P.dayScore({mobility:routine}).pillars.mobility.points,null);
  assert.equal(P.dayScore({mobility:routine}).possible,0);
- assert.deepEqual(P.mobilityKpi({routine:true}),{points:25,provisional:false});
+ assert.deepEqual(P.mobilityKpi({routine:true}),{points:12.5,provisional:false});
  assert.deepEqual(P.mobilityKpi({...routine,done:true}),{points:25,provisional:false});
- assert.deepEqual(P.mobilityKpi({...routine,done:false}),{points:13,provisional:false});
+ assert.deepEqual(P.mobilityKpi({...routine,done:false}),{points:12.5,provisional:false});
  assert.deepEqual(P.mobilityKpi({}),{points:null,provisional:false});
 });
 test('la lecture seule donne 8 points intermédiaires sans compléter le score global',()=>{
@@ -137,7 +137,7 @@ test('la jauge additionne les quatre bulles et la barre suit les saisies partiel
   mental:{cognitive:true},
  };
  const c=P.cockpitScore(input);
- assert.equal(c.total,49);
+ assert.equal(c.total,48.5);
  assert.equal(c.coverage,52);
  assert.deepEqual(c.tracking,{sleep:1,nutrition:0.25,mobility:0.5,mental:1/3});
  assert.equal(P.cockpitScore().total,null);
@@ -216,5 +216,17 @@ test('une séance de récupération yoga suit le même barème que les autres s�
  }
  const action=P.remainingActions({mobility:pending}).find(x=>x.id==='session');
  assert.equal(action.label,'Séance prévue : Assouplissement / Yoga');
- assert.equal(P.dayScore({mobility:{routine:true,plan:'',done:null}}).pillars.mobility.points,25);
+ assert.equal(P.dayScore({mobility:{routine:true,plan:'',done:null}}).pillars.mobility.points,12.5);
+});
+
+test('cas Valéry : routine seule, puis yoga réalisé, sur tous les calculs',()=>{
+ const routine={routine:true,plan:'',done:null};
+ const initial=P.cockpitScore({mobility:routine});
+ assert.equal(initial.pillars.mobility.points,12.5);
+ assert.equal(initial.total,12.5);
+ assert.equal(P.historySegments(initial).find(p=>p.key==='mobility').value,12.5);
+ assert.equal(P.cockpitScore({mobility:{...routine,plan:'yoga'}}).total,12.5);
+ assert.equal(P.cockpitScore({mobility:{...routine,plan:'yoga',done:true}}).total,25);
+ assert.equal(P.cockpitScore({mobility:{plan:'yoga',done:true}}).total,12.5);
+ assert.equal(P.cockpitScore({mobility:{}}).total,null);
 });

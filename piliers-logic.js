@@ -36,13 +36,15 @@
  }
  function mobilityScore({routine,plan,done}={}){
   const planned=SESSION_TYPES.includes(plan),count=Number(boolean(routine))+Number(planned&&boolean(done));
-  return result((Number(routine===true)+Number(planned&&done===true))/(planned?2:1),count,planned?2:1);
+  const earned=12.5*(Number(routine===true)+Number(planned&&done===true));
+  const status=count===0?'missing':count<(planned?2:1)?'partial':'recorded';
+  return {points:status==='recorded'?earned:null,status};
  }
  // Les points intermédiaires sont visibles dans Mobilité, mais ne complètent pas le score global.
  function mobilityKpi(input={}){
   const final=mobilityScore(input);
   const completedRoutine=input.routine===true&&SESSION_TYPES.includes(input.plan);
-  if(final.status==='partial'&&completedRoutine)return {points:points(1/2),provisional:true};
+  if(final.status==='partial'&&completedRoutine)return {points:12.5,provisional:true};
   return {points:final.points,provisional:false};
  }
  const mentalAnswers=({social,emotion,cognitive}={})=>[social,emotion,cognitive].filter(boolean);
@@ -99,7 +101,7 @@
   const sessionOnly=planned&&m.done===true&&!boolean(m.routine);
   const pillars={...final,
    nutrition:plan?{...final.nutrition,points:valueOrNull(plan.score),status:plan.score===null?(final.nutrition.status==='unconfigured'?'unconfigured':plan.logged?'partial':'missing'):plan.slots?.some(slot=>slot.points===null||slot.values.some(v=>v.total===null))?'partial':'recorded'}:final.nutrition,
-   mobility:{...final.mobility,...earnedMobility,...(sessionOnly?{points:points(.5),provisional:true}:{})},
+   mobility:{...final.mobility,...earnedMobility,...(sessionOnly?{points:12.5,provisional:true}:{})},
    mental:{...final.mental,...mentalKpi(input.mental)},
   };
   const scores=KEYS.map(k=>pillars[k].points).filter(known);
