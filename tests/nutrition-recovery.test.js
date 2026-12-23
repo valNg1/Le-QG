@@ -44,3 +44,24 @@ test('une photo fraîche lit le consentement courant au lieu d’un état ancien
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls.length,1);
 });
+
+test('la reprise avec note explicitement partagée réutilise la même photo et la note uniquement',async()=>{
+ const {rows,store,calls}=setup('uncertain');
+ rows.set(meal,{...rows.get(meal),notes:'Cappuccino'});
+ await store.analyzeExisting(date,id,{shareNote:true});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].description,'Cappuccino');assert.equal(calls[0].share,true);
+ assert.equal(rows.get(meal).notes,'Cappuccino');assert.equal(rows.get(photo).jpeg,jpeg);
+ assert.equal(rows.get(meal).protein,0);assert.equal(rows.get(meal).carbs,5.5);
+});
+test('une nouvelle photo transmet la note uniquement lorsque le partage est explicite',async()=>{
+ for(const shareNote of [false,true]){
+  const {rows,store,calls}=setup();
+  await store.save({...rows.get(meal),notes:'Cappuccino'},jpeg,{analyze:true,shareNote});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].description,shareNote?'Cappuccino':undefined);
+  assert.equal(calls[0].share,shareNote?true:undefined);
+ }
+});

@@ -117,3 +117,23 @@ test('la suggestion texte remplit uniquement les champs vides et ne modifie pas 
  assert.deepEqual(draft,{protein:'0',carbs:'',fat:'1.2',fiber:''});
  assert.deepEqual(N.textSuggestion({fat:''},{fat:-1,protein:1000}),{});
 });
+
+test('une photo et une description explicitement partagée utilisent une seule analyse et préservent les appels photo seuls',async()=>{
+ const {makeEndpoint}=require('../api/nutrition-analyze');
+ const now=Date.parse(d+'T13:00:00Z'), jpeg='data:image/jpeg;base64,/9j/2Q==', calls=[];
+ const endpoint=makeEndpoint({ready:()=>true,now:()=>now,authenticate:async()=> 'tester',
+  read:async(token,uid,key)=>key===N.mealId(d,id)?meal:key===N.photoId(d,id)?{date:d,id,revision,jpeg,updated:now}:{enabled:true,provider:'openai',version:1},
+  reserve:async(...a)=>{calls.push(['quota',...a]);return 1;},
+  estimate:async(...a)=>{calls.push(['estimate',...a]);return {detail:'standard_portion',portionGrams:150,estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}};}
+ });
+ const req={method:'POST',headers:{origin:'https://legeneral.org','content-type':'application/json',authorization:'Bearer synthetic'},body:{date:d,id,revision,description:'Cappuccino',share:true}};
+ const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+ await endpoint(req,res);assert.equal(res.code,200);assert.equal(res.body.state,'ready');
+ assert.deepEqual(calls,[['quota','tester',revision],['estimate',jpeg,'Cappuccino']]);
+ for(const bad of [{...req.body,share:false},{date:d,id,revision,description:'Cappuccino'},{...req.body,description:'x'.repeat(501)}]){
+  await endpoint({...req,body:bad},res);assert.equal(res.code,400);
+ }
+ assert.equal(calls.length,2);
+ await endpoint({...req,body:{date:d,id,revision}},res);assert.equal(res.code,200);
+ assert.equal(calls[3][1],jpeg);assert.equal(calls[3][2],undefined);
+});

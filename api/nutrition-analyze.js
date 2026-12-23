@@ -41,7 +41,13 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText
    description=b.description.trim();
    if(description.length<2||/[\x00-\x1f\x7f]/.test(description))return reply(400,'invalid_request');
   }else{
-   if(Object.keys(b).length!==3||typeof b.id!=='string'||!uuid.test(b.id)||
+   const withDescription=Object.hasOwn(b,'description')||Object.hasOwn(b,'share');
+   if(withDescription){
+    if(b.share!==true||typeof b.description!=='string'||b.description.length>500)return reply(400,'invalid_request');
+    description=b.description.trim();
+    if(description.length<2||/[\x00-\x1f\x7f]/.test(description))return reply(400,'invalid_request');
+   }
+   if(Object.keys(b).length!==(withDescription?5:3)||typeof b.id!=='string'||!uuid.test(b.id)||
      typeof b.revision!=='string'||!uuid.test(b.revision)||typeof b.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.date))return reply(400,'invalid_request');
    try{mealKey=mealId(b.date,b.id);photoKey=photoId(b.date,b.id);}
    catch(_){return reply(400,'invalid_request');}
@@ -78,7 +84,7 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText
    if(usable===-1)return reply(409,'already_processed');
    if(usable===0)return reply(429,'quota_reached');
    if(usable!==1)return reply(503,'analysis_unavailable');
-   const result=await estimate(jpeg);
+   const result=await estimate(jpeg,description);
    if(!result)return reply(503,'analysis_unavailable');
    return res.status(200).json({...result,state:result.estimate?'ready':'uncertain',revision:b.revision});
   }catch(_){return reply(503,'analysis_unavailable');}
@@ -130,7 +136,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    return (await r.json()).result;
   },
   estimateText:description=>analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
-  estimate:jpeg=>analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
+  estimate:(jpeg,description)=>analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,description}),
  });
 }
 module.exports=production();

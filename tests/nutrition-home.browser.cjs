@@ -47,6 +47,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   }
   apiCalls.push({body,authorization:request.headers().authorization});
   await resultGate;
+  if(apiCalls.length===2&&!body.description)return route.fulfill({status:200,headers,json:{state:'uncertain',detail:'not_recognized',revision:body.revision,estimate:null}});
   return route.fulfill({status:200,headers,json:{state:'ready',revision:body.revision,...(apiCalls.length===1?{detail:'standard_portion',portionGrams:120}:{}),estimate:{protein:11,carbs:45,fat:6,fiber:8}}});
  });
  await page.addInitScript(()=>{
@@ -283,6 +284,17 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('[name=done]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('25 / 25 · Déclaré').waitFor();
+ await page.locator('[name=plan]').selectOption({label:'Assouplissement / Yoga'});
+ await page.locator('[name=done]').selectOption('');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('13 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.getByText('Routine enregistrée : faite. Séance d’assouplissement / yoga à renseigner pour finaliser le score.',{exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Accueil',exact:true}).click();
+ await page.getByRole('button',{name:'Séance prévue : Assouplissement / Yoga',exact:true}).click();
+ await page.locator('[name=done]').selectOption('yes');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('25 / 25 · Déclaré').waitFor();
+ await page.getByText(/Cette semaine :.*Assouplissement \/ Yoga 1/).waitFor();
 
  await page.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.getByText('Repère de comparaison · 100 %').waitFor();
@@ -302,6 +314,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await chooser.setFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
  await page.getByAltText('Photo du repas sélectionnée').waitFor();
  await page.locator('#pn-protein').fill('11');
+ await page.locator('#pn-notes').fill('Cappuccino');
  await page.getByRole('button',{name:'Enregistrer le repas'}).click();
  await page.getByText('Repas enregistré · compteurs actualisés.').waitFor();
  assert.equal(await page.getByText('27 g',{exact:true}).count(),1);
@@ -385,6 +398,10 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const [analysisChooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Petit-déjeuner',exact:true}).click()]);
  await analysisChooser.setFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
  await page.getByAltText('Photo du repas sélectionnée').waitFor();
+ await page.locator('#pn-notes').fill('Petit repas : une tartine');
+ const consentBox=page.getByRole('checkbox',{name:/Joindre cette note/});
+ assert.equal(await consentBox.isChecked(),false);
+ await consentBox.check();
  await page.getByRole('button',{name:'Enregistrer le repas'}).click();
  await page.getByText('Photo enregistrée · analyse en cours.',{exact:true}).waitFor();
  const jobs=await page.evaluate(()=>saved.filter(x=>x.path.includes('/nutritionAnalysisRequests/')));
@@ -393,15 +410,27 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Analyse terminée · graphique actualisé.',{exact:true}).waitFor();
  assert.equal(apiCalls.length,1);
  assert.equal(apiCalls[0].authorization,'Bearer synthetic-browser-token');
- assert.deepEqual(Object.keys(apiCalls[0].body).sort(),['date','id','revision']);
+ assert.deepEqual(Object.keys(apiCalls[0].body).sort(),['date','description','id','revision','share']);
+ assert.equal(apiCalls[0].body.description,'Petit repas : une tartine');
+ assert.equal(apiCalls[0].body.share,true);
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
  await page.locator('#pn-list').getByText('Apports estimés pour une portion standard (env. 120 g) · modifiables',{exact:true}).waitFor();
  const priorPhoto=page.locator('#pn-list .pn-meal').filter({has:page.getByText('Déjeuner',{exact:true})});
  const mealCountBefore=await page.locator('#pn-list .pn-meal').count();
  await priorPhoto.getByRole('button',{name:'Analyser la photo',exact:true}).click();
+ await priorPhoto.getByText('Photo conservée · aliment non reconnu',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pn-message').textContent(),'Photo conservée · aliment non reconnu');
+ await priorPhoto.getByRole('button',{name:'Modifier',exact:true}).click();
+ assert.equal(await page.locator('#pn-text-description').inputValue(),'Cappuccino');
+ await page.getByRole('button',{name:'Annuler',exact:true}).click();
+ page.once('dialog',d=>d.accept());
+ await priorPhoto.getByRole('button',{name:'Analyser photo + note (OpenAI)',exact:true}).click();
  await priorPhoto.getByText('Apports estimés d’après la photo',{exact:true}).waitFor();
- assert.equal(apiCalls.length,2);
- assert.equal(apiCalls[1].body.id,meal.value.id);
+ assert.equal(apiCalls.length,3);
+ assert.equal(apiCalls[1].body.description,undefined);
+ assert.equal(apiCalls[2].body.id,meal.value.id);
+ assert.equal(apiCalls[2].body.description,'Cappuccino');
+ assert.equal(apiCalls[2].body.share,true);
  assert.equal(await page.locator('#pn-list .pn-meal').count(),mealCountBefore);
  assert.match(await priorPhoto.innerText(),/Protéines 11 g/);
  // Vérifie la relecture depuis le stockage : pas seulement le rendu de la session en cours.
@@ -412,6 +441,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
  assert.equal(await page.locator('[name=done]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=plan]').inputValue(),'yoga');
  await nav.getByRole('button',{name:'Mental',exact:true}).click();
  await page.getByText('1 réponse sur 3 enregistrée. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=cognitive]').inputValue(),'yes');
@@ -449,7 +479,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('#pn-name').fill('Cappuccino');
  await page.locator('#pn-protein').fill('0');
  await page.getByRole('button',{name:'Enregistrer le repas',exact:true}).click();
- const cappuccino=page.locator('#pn-list .pn-meal').filter({has:page.getByText('Cappuccino',{exact:true})});
+ const cappuccino=page.locator('#pn-list .pn-meal').filter({has:page.locator('strong').getByText('Cappuccino',{exact:true})});
  await cappuccino.getByText(/Protéines 0 g/).waitFor();
  const chartBeforeText=await page.locator('#pn-chart').innerText();
  await cappuccino.getByRole('button',{name:'Modifier',exact:true}).click();

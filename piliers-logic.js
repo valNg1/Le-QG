@@ -5,7 +5,7 @@
 })(typeof self!=='undefined'?self:this,function(N){
  'use strict';
  const KEYS=['sleep','nutrition','mobility','mental'];
- const SESSION_TYPES=['endurance','vo2','force'];
+ const SESSION_TYPES=['endurance','vo2','force','yoga'];
  const known=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  const boolean=v=>typeof v==='boolean';
  const cap=v=>Math.max(0,Math.min(v,1));
@@ -130,7 +130,7 @@
   if(!sleep.hasNight)add('sleep','sleep','sleep-source','Renseigner ma nuit','Importe ta nuit via Santé Connect ou saisis-la à la main.');
   else if(sleep.status==='unconfigured')add('sleep-target','sleep','target','Définir ma cible de repos','Ta nuit est enregistrée. Ajoute ta cible pour la comparer.');
   if(m.routine!==true)add('routine','mobility','routine',boolean(m.routine)?'Faire ma routine de mobilité':'Prévoir ma routine de mobilité','Une courte routine suffit pour commencer.');
-  const sessions={endurance:'Endurance',vo2:'VO₂ max',force:'Renforcement'};
+  const sessions={endurance:'Endurance',vo2:'VO₂ max',force:'Renforcement',yoga:'Assouplissement / Yoga'};
   if(!SESSION_TYPES.includes(m.plan))add('session-plan','mobility','plan','Prévoir une séance','Choisis une séance si elle fait partie de ta journée.');
   else if(m.done!==true)add('session','mobility','done','Séance prévue : '+sessions[m.plan],'Marque-la comme faite quand elle est terminée.');
   const mentalActions=[

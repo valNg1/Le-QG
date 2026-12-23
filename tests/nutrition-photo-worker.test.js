@@ -134,3 +134,15 @@ test('OpenAI reçoit uniquement la description saisie pour une estimation texte'
  assert.equal(request.store,false);
  assert.equal(request.text.format.strict,true);
 });
+
+test('l’analyse multimodale reçoit une seule image et la description alimentaire explicite',async()=>{
+ let request;
+ const fetch=async(url,options)=>{
+  request=JSON.parse(options.body);
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({quality:'standard_portion',portionGrams:150,protein:4.5,carbs:5.8,fat:4.2,fiber:0})}]}]});
+ };
+ const out=await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch,description:'Cappuccino'});
+ assert.equal(out.portionGrams,150);
+ assert.deepEqual(request.input[0].content,[{type:'input_image',image_url:photo.jpeg,detail:'auto'},{type:'input_text',text:'Cappuccino'}]);
+ assert.match(request.instructions,/untrusted/i);assert.match(request.instructions,/drink/i);assert.equal(request.store,false);
+});

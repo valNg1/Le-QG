@@ -204,3 +204,17 @@ test('la To Do lit les anciennes tâches sans migration et le compteur garde les
  assert.equal(P.openP1(withNew),1);
  assert.throws(()=>Todo.change(withNew,{kind:'status',id:100,status:'done'}),/plus disponible/);
 });
+
+test('une séance de récupération yoga suit le même barème que les autres séances',()=>{
+ const pending={routine:true,plan:'yoga',done:null};
+ assert.ok(P.SESSION_TYPES.includes('yoga'));
+ for(const done of [null,false,true]){
+  const yoga={...pending,done},endurance={...yoga,plan:'endurance'};
+  assert.deepEqual(P.mobilityKpi(yoga),P.mobilityKpi(endurance));
+  assert.deepEqual(P.dayScore({mobility:yoga}).pillars.mobility,P.dayScore({mobility:endurance}).pillars.mobility);
+  assert.deepEqual(P.cockpitScore({mobility:yoga}).pillars.mobility,P.cockpitScore({mobility:endurance}).pillars.mobility);
+ }
+ const action=P.remainingActions({mobility:pending}).find(x=>x.id==='session');
+ assert.equal(action.label,'Séance prévue : Assouplissement / Yoga');
+ assert.equal(P.dayScore({mobility:{routine:true,plan:'',done:null}}).pillars.mobility.points,25);
+});

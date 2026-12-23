@@ -37,12 +37,13 @@
     const snap=await read(query(kind,date));snap.forEach(doc=>{const x=N.parseId(doc.id,kind);if(x&&(!date||x.date===date))result.push(doc.ref);});
    }if(!date)result.push(data().doc(referenceId),data().doc(consentId),data().doc(energyGoalId));return result;
   }
+  const sharedNote=(note,share)=>{const description=typeof note==='string'?note.replace(/[\x00-\x1f\x7f]+/g,' ').trim():'';return share===true&&description.length>=2?{description,share:true}:{};};
   const consentEnabled=c=>c?.enabled===true&&c.version===1&&c.provider==='openai';
   const analysisConsent=async()=>consentEnabled((await read(data().doc(consentId))).data());
-  async function completeAnalysis(clean,meal,pic){
+  async function completeAnalysis(clean,meal,pic,shareNote=false){
    const revision=clean.photoRevision;
    let outcome;
-   try{check();outcome=await analyzePhoto({date:clean.date,id:clean.id,revision});check();}
+   try{check();outcome=await analyzePhoto({date:clean.date,id:clean.id,revision,...sharedNote(clean.notes,shareNote)});check();}
    catch(_){outcome={state:'failed',revision};}
    try{
     check();
@@ -91,7 +92,7 @@
     return rows;
    },
    // photo: undefined conserve, null supprime, chaîne JPEG remplace.
-   async save(row,photo,{analyze=false}={}){
+   async save(row,photo,{analyze=false,shareNote=false}={}){
     check();const clean=N.parseMeal(row.date,row.id,row);
     const meal=data().doc(N.mealId(clean.date,clean.id)),pic=data().doc(N.photoId(clean.date,clean.id));
     delete clean.analysis;delete clean.photoRevision;
@@ -129,10 +130,10 @@
      clean.analysis={state:'failed',revision:clean.photoRevision,keys:[]};
      await commit(false);
     }
-    if(queue&&analyzePhoto)void completeAnalysis(clean,meal,pic);
+    if(queue&&analyzePhoto)void completeAnalysis(clean,meal,pic,shareNote);
     return clean;
    },
-   async analyzeExisting(date,id){
+   async analyzeExisting(date,id,{shareNote=false}={}){
     check();if(!analysisEnabled||!analyzePhoto)throw Error('Analyse indisponible.');
     const meal=data().doc(N.mealId(date,id)),pic=data().doc(N.photoId(date,id)),revision=crypto.randomUUID();
     const clean=await db.runTransaction(async tx=>{
@@ -148,7 +149,7 @@
      tx.set(pic,{...stored,revision});tx.set(meal,next);
      return next;
     });
-    check();void completeAnalysis(clean,meal,pic);return clean;
+    check();void completeAnalysis(clean,meal,pic,shareNote);return clean;
    },
    async photo(date,id){const snap=await read(data().doc(N.photoId(date,id)));if(!snap.exists)return null;const p=snap.data();if(p.date!==date||p.id!==id)throw Error('Photo illisible.');return N.parsePhoto(p.jpeg);},
    async remove(date,id){
@@ -253,7 +254,8 @@
       <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
       <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation</option></select></label>
       <details class="pn-references" id="pn-name-settings"><summary>Ajouter un nom (facultatif)</summary><label>Nom du repas<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. clémentine ou salade"></label></details>
-      <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2"></textarea></label>
+      <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2" placeholder="Ex. cappuccino, 150 mL"></textarea></label>
+      ${store.canRetry&&!readOnly?`<label class="pd-help" id="pn-share-note-label" hidden><input type="checkbox" id="pn-share-note"> Joindre cette note à l’analyse OpenAI de la photo (facultatif)</label>`:''}
       <button type="button" id="pn-save" class="pd-primary">Enregistrer le repas</button><button type="button" id="pn-cancel" class="pd-secondary">Annuler</button>
     </div>
     <p id="pn-message" class="pd-message" role="status">Chargement des repas…</p>
@@ -267,7 +269,7 @@
    renderEnergy();
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
-   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${photoStatus(r.analysis)}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${photoStatus(r.analysis)}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>${r.notes?.trim().length>=2?`<button type="button" class="pd-secondary" data-action="analyze-note" data-id="${r.id}">Analyser photo + note (OpenAI)</button>`:''}`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
   function renderEnergy(){
    const summary=N.energySummary(rows),zone=readOnly?null:N.energyZone(summary,energyGoal);
@@ -318,6 +320,7 @@
    finally{if(valid())lock(false);}
   });
   function showPhoto(data){const box=$('preview');box.replaceChildren();box.hidden=!data;if(data){const image=document.createElement('img');image.alt='Photo du repas sélectionnée';image.src=data;box.append(image);}}
+  function showShareNote(){if($('share-note')){$('share-note-label').hidden=!optedIn||typeof photo!=='string';if($('share-note-label').hidden)$('share-note').checked=false;}}
   function open(row,quickType){
    if(!valid()||busy||!loaded)return;
    if(dirty&&!confirm('Abandonner la saisie de repas en cours ?'))return;
@@ -327,8 +330,9 @@
    const title=row?.name&&![row.type,N.defaultMealName(row.type)].includes(row.name)?row.name:'';
    $('name').value=title;$('name-settings').open=!!title;$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
    for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
-   if($('text-estimate')){$('text-estimate').open=false;$('text-description').value=title;$('text-result').textContent='';}
+   if($('text-estimate')){$('text-estimate').open=false;$('text-description').value=(title||row?.notes||'').replace(/[\x00-\x1f\x7f]+/g,' ').slice(0,160);$('text-result').textContent='';}
    $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
+   showShareNote();
    if(!quickType)$('type').focus();
    return true;
   }
@@ -357,11 +361,11 @@
   $('cancel').addEventListener('click',()=>{if(!dirty||confirm('Abandonner cette saisie ?'))reset();});
   for(const key of ['camera-file','gallery-file'])$(key).addEventListener('change',async e=>{
    const file=e.target.files[0];if(!file||busy||!valid())return;const token=++photoToken;lock(true);message('Compression locale de la photo…');
-   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);$('photo-state').textContent='Photo prête. Appuie sur « Enregistrer le repas » pour la garder dans ton journal.';$('remove-photo').hidden=false;message('');}}
+   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);showShareNote();$('photo-state').textContent='Photo prête. Appuie sur « Enregistrer le repas » pour la garder dans ton journal.';$('remove-photo').hidden=false;message('');}}
    catch(_){message('Image illisible ou trop volumineuse. Essaie une photo JPEG.',true);}
    finally{if(valid())lock(false);}
   });
-  $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
+  $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);showShareNote();$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
   $('text-submit')?.addEventListener('click',async()=>{
    if(!valid()||busy||!loaded)return;
    const field=$('text-description'),msg=$('text-result'),description=field.value.trim();
@@ -388,15 +392,17 @@
    if(!valid()||busy||!loaded)return;
    let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
    lock(true);message('Enregistrement…');
-   try{const saved=await store.save(row,photo,{analyze:optedIn});if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message(saved.analysis?.state==='queued'?'Photo enregistrée · analyse en cours.':saved.hasPhoto&&N.CHART_KEYS.every(k=>saved[k]===null)?'Photo enregistrée. Saisis les apports pour mettre le graphique à jour.':'Repas enregistré · compteurs actualisés.');void onChange();}
+   try{const saved=await store.save(row,photo,{analyze:optedIn,shareNote:$('share-note')?.checked===true});if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message(saved.analysis?.state==='queued'?'Photo enregistrée · analyse en cours.':saved.hasPhoto&&N.CHART_KEYS.every(k=>saved[k]===null)?'Photo enregistrée. Saisis les apports pour mettre le graphique à jour.':'Repas enregistré · compteurs actualisés.');void onChange();}
    catch(_){message('Enregistrement impossible. La saisie reste disponible.',true);}
    finally{if(valid())lock(false);}
   });
   $('list').addEventListener('click',async e=>{
    const btn=e.target.closest('button[data-action]');if(!btn||!valid()||busy)return;const row=rows.find(r=>r.id===btn.dataset.id);if(!row)return;
-   if(btn.dataset.action==='analyze'){
+   if(['analyze','analyze-note'].includes(btn.dataset.action)){
+    const shareNote=btn.dataset.action==='analyze-note';
+    if(shareNote&&!confirm('Envoyer cette note alimentaire avec la photo à OpenAI ?'))return;
     lock(true);
-    try{const saved=await store.analyzeExisting(date,row.id);if(!valid())return;rows=rows.map(r=>r.id===row.id?saved:r);render();message('Photo enregistrée · analyse en cours.');void onChange();}
+    try{const saved=await store.analyzeExisting(date,row.id,{shareNote});if(!valid())return;rows=rows.map(r=>r.id===row.id?saved:r);render();message('Photo enregistrée · analyse en cours.');void onChange();}
     catch(err){message(err?.message||'Analyse indisponible.',true);}finally{if(valid())lock(false);}
     return;
    }
@@ -418,9 +424,12 @@
     try{
      const fresh=await store.list(date);
      if(!valid()||k!==watchSerial||JSON.stringify(rows)===JSON.stringify(fresh))return;
-     const newlyEstimated=fresh.some(r=>r.analysis?.state==='ready'&&!rows.some(x=>x.id===r.id&&x.analysis?.state==='ready'&&x.analysis.revision===r.analysis.revision));
+     const settled=fresh.filter(r=>r.analysis&&r.analysis.state!=='queued'&&!rows.some(x=>x.id===r.id&&x.analysis?.state===r.analysis.state&&x.analysis.revision===r.analysis.revision));
      rows=fresh;render();
-     if(newlyEstimated)message('Analyse terminée · graphique actualisé.');
+     if(settled.length&&!fresh.some(r=>r.analysis?.state==='queued')){
+      const latest=settled.at(-1).analysis;
+      message(latest.state==='ready'?'Analyse terminée · graphique actualisé.':photoStatus(latest));
+     }
      void onChange();
     }catch(_){}
    },180);
@@ -430,7 +439,7 @@
    if(!valid()||busy||!loaded)return;
    if(!optedIn&&!confirm('Autoriser l’envoi à OpenAI des prochaines photos de repas que tu enregistres ?'))return;
    lock(true);
-   try{await store.setAnalysisConsent(!optedIn);if(valid()){optedIn=!optedIn;showOptIn();render();$('analysis-status').textContent=optedIn?'Analyse activée pour les prochaines photos.':'Analyse désactivée.';}}
+   try{await store.setAnalysisConsent(!optedIn);if(valid()){optedIn=!optedIn;showOptIn();showShareNote();render();$('analysis-status').textContent=optedIn?'Analyse activée pour les prochaines photos.':'Analyse désactivée.';}}
    catch(_){if(valid())$('analysis-status').textContent='Réglage non enregistré. Réessaie.';}
    finally{if(valid())lock(false);}
   });
