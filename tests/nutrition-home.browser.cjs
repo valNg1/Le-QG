@@ -63,10 +63,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
-  const referenceWatchers=new Set(), sleepWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), photos=new Map();
+  const referenceWatchers=new Set(), sleepWatchers=new Set(), corosWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), corosImported=new Map(), photos=new Map();
   let consent=false;
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
   const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
+  const corosDocs=()=>list([...corosImported].map(([key,value])=>snap('piliers-coros-'+key,value)));
+  const notifyCoros=()=>corosWatchers.forEach(fn=>fn(corosDocs()));
+  window.syncCorosFixture=()=>{corosImported.set(day(),{date:day(),source:'coros',night:440,target:480,nap:8,corosScore:91,remRatio:31,lightRatio:41,deepRatio:27});notifyCoros();};
   window.syncNight=(extra={})=>{imported.set(day(),{night:420,target:480,...extra});notifySleep();};
   let referenceValue=JSON.parse(sessionStorage.getItem('test-nutrition-reference')||'{"mode":"none"}');
   window.changeReferenceFromAnotherSession=(mode,notify=true)=>{referenceValue={mode};if(notify)for(const listener of referenceWatchers)listener({metadata:{fromCache:false}});};
@@ -76,7 +79,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -361,6 +364,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Sommeil profond : 2 h 00',{exact:false}).waitFor();
  await page.getByText('Sommeil paradoxal (REM) : 1 h 30',{exact:false}).waitFor();
  await page.evaluate(()=>window.syncNight());
+ await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Connecter mon compte COROS',exact:true}).waitFor();
+ await page.evaluate(()=>window.syncCorosFixture());
+ await page.getByText('7 h 20 · COROS',{exact:true}).waitFor();
+ await page.getByText('Sommeil paradoxal (REM) : 31 %',{exact:true}).waitFor();
+ await page.getByText('Score COROS : 91 / 100',{exact:false}).waitFor();
+ await page.getByText('Autre import Android conservé.',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=nap]').inputValue(),'20');
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Supprimer l’import COROS',exact:true}).click();
  await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'');
  assert.equal(await page.locator('[name=nap]').inputValue(),'20');

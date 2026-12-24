@@ -1,9 +1,9 @@
 /* Le Général : cockpit des habitudes privées. */
-(function(root,P,N,U,H){
+(function(root,P,N,U,H,C){
  'use strict';
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
- const prefix='piliers-v1-', sleepPrefix='piliers-hc-';
+ const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings';
  const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
  const gramNumbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
  const fmt=v=>Number.isFinite(v)?numbers.format(v):'—';
@@ -47,6 +47,7 @@
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let previousScores=null;
+  let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false;
   let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutritionApi=el.dataset.nutritionApi;
@@ -70,17 +71,131 @@
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};
+  const effectiveImport=day=>C.preferred(corosImports[day],imports[day]);
   function scoredRow(day){
-   const row=rows[day]||{};
-   return {...row,sleep:P.useImportedSleep(row.sleep,imports[day],day===date?settings.target:undefined)};
+   const row=rows[day]||{}, imp=effectiveImport(day), manual=row.sleep||{};
+   const sleep=P.useImportedSleep(manual,imp,day===date?settings.target:undefined);
+   if(imp?.source==='coros'&&validMinutes(imp.nap)&&!validMinutes(manual.nap))sleep.nap=imp.nap;
+   return {...row,sleep};
+  }
+  async function corosRequest(body){
+   const user=window.firebase.auth().currentUser;
+   if(!valid()||user?.uid!==uid)throw Error('Session terminée.');
+   const token=await user.getIdToken();
+   if(!valid())throw Error('Session terminée.');
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),55000);
+   try{
+    const r=await fetch('https://le-general-nutrition-api.vercel.app/api/coros-sleep',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:ctrl.signal});
+    if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'coros_unavailable');}
+    return r.json();
+   }finally{clearTimeout(timer);}
+  }
+  const corosError=e=>({reconnect_required:'Connexion COROS expirée. Déconnecte puis reconnecte ton compte.',invalid_state:'Autorisation expirée. Recommence la connexion.',rate_limited:'Patiente quelques instants avant de réessayer.',busy:'Une synchronisation COROS est déjà en cours.',already_connected:'COROS est déjà connecté. Synchronise ta nuit.'}[e?.message]||'COROS indisponible. Tes autres sources restent intactes.');
+  function corosControls(){
+   if(selected!==date)return '';
+   return '<section aria-label="Connexion COROS"><h3>COROS</h3><p>Importe les nuits de ta montre COROS (Android ou iPhone). Seuls le sommeil et les phases sont lus ; tes autres données restent intactes.</p><div class="lg-sleep-actions">'+
+    (corosConnected?'<button type="button" data-lg-coros-sync'+(corosBusy?' disabled':'')+'>Synchroniser ma nuit COROS</button> <button type="button" data-lg-coros-disconnect'+(corosBusy?' disabled':'')+'>Déconnecter COROS</button>':
+    '<button type="button" data-lg-coros-connect'+(corosBusy?' disabled':'')+'>Connecter mon compte COROS</button>')+
+    '</div><p role="status">'+esc(corosMessage||(corosConnected?'Connexion active : synchronisation à l’ouverture du Général.':'Aucune donnée COROS sans ton autorisation.'))+'</p></section>';
+  }
+  function updateCorosControls(){const node=el.querySelector('[data-lg-coros-controls]');if(valid()&&node)node.innerHTML=corosControls();}
+  function watchCoros(){
+   if(unwatchCoros||!valid())return;
+   try{unwatchCoros=own().orderBy(documentId).startAt(corosPrefix+first).endAt(corosPrefix+date).onSnapshot(docs=>{
+    if(!valid())return;const next={};
+    docs.forEach(doc=>{const day=doc.id.slice(corosPrefix.length);if(!doc.id.startsWith(corosPrefix)||!days.includes(day))return;const value=C.clean(doc.data(),day);if(value)next[day]=value;});
+    if(JSON.stringify(next)===JSON.stringify(corosImports))return;
+    corosImports=next;updateSleepView();
+   },()=>{});}catch(_){}
+  }
+  async function syncCoros(manual=false){
+   if(!valid()||corosBusy||!corosConnected)return;
+   corosBusy=true;corosMessage='Synchronisation COROS…';updateCorosControls();
+   try{
+    const day=date;if(!valid())return;
+    const ref=own().doc(corosPrefix+day),pref=own().doc(corosPrefs);
+    const prior=await ref.get();if(!valid())return;
+    const deleted=prior.exists&&prior.data()?.deleted===true;
+    if(deleted&&(!manual||!confirm('Réimporter cette nuit COROS supprimée ?'))){corosMessage='Import supprimé volontairement.';return;}
+    const r=await corosRequest({action:'sync',date:day});if(!valid())return;
+    const clean=C.clean(r.sleep,day);
+    if(!clean){corosMessage='Aucune nuit COROS exploitable pour aujourd’hui. Les données existantes sont conservées.';return;}
+    if(Number.isInteger(settings.target)&&settings.target>0&&settings.target<=1440)clean.target=settings.target;
+    const written=await db.runTransaction(async tx=>{
+     const [settingsDoc,current]=await Promise.all([tx.get(pref),tx.get(ref)]);
+     if(!valid()||settingsDoc.data()?.enabled!==true||current.exists&&current.data()?.deleted===true&&!deleted)return false;
+     const old=C.clean(current.data(),day);
+     if(old&&old.night===clean.night&&old.startLocal===clean.startLocal&&old.endLocal===clean.endLocal){
+      for(const k of ['deepRatio','lightRatio','remRatio','awake','nap','corosScore','target'])if(clean[k]===undefined&&old[k]!==undefined)clean[k]=old[k];
+     }
+     tx.set(ref,C.clean(clean,day));return true;
+    });
+    if(!valid())return;
+    if(written){corosImports={...corosImports,[day]:clean};corosMessage='Nuit COROS synchronisée.';updateSleepView();}
+   }catch(e){if(valid())corosMessage=corosError(e);}
+   finally{corosBusy=false;updateCorosControls();}
+  }
+  async function connectCoros(){
+   if(!valid()||corosBusy||corosConnected)return;
+   corosBusy=true;corosMessage='Ouverture de COROS…';updateCorosControls();
+   try{
+    const existing=await corosRequest({action:'status'});if(!valid())return;
+    await own().doc(corosPrefs).set({enabled:true});if(!valid())return;
+    if(existing.connected){corosConnected=true;corosBusy=false;await syncCoros(true);return;}
+    const r=await corosRequest({action:'begin'});if(!valid())return;
+    const url=new URL(r.authorizationUrl);
+    if(url.origin!=='https://mcpeu.coros.com'||url.pathname!=='/oauth2/authorize')throw Error();
+    location.assign(url.href);
+   }catch(e){if(valid())corosMessage=corosError(e);}
+   finally{corosBusy=false;updateCorosControls();}
+  }
+  async function disconnectCoros(){
+   if(!valid()||corosBusy||!corosConnected||!confirm('Déconnecter COROS ? Les nuits déjà importées restent enregistrées.'))return;
+   corosBusy=true;updateCorosControls();
+   try{
+    await own().doc(corosPrefs).set({enabled:false});
+    if(!valid())return;
+    const r=await corosRequest({action:'disconnect'});if(!valid())return;
+    corosConnected=false;corosMessage=r.revoked?'COROS déconnecté.':'Connexion locale supprimée ; révocation COROS à vérifier dans ton compte.';
+   }catch(e){if(valid())corosMessage=corosError(e);}
+   finally{corosBusy=false;updateCorosControls();}
+  }
+  async function prepareCoros(){
+   if(corosPrepared||!valid())return;corosPrepared=true;watchCoros();
+   const url=new URL(location.href),state=url.searchParams.get('state'),oauth=/^lgc_[A-Za-z0-9_-]{43}$/.test(state||'');
+   try{
+    if(oauth){
+     const code=url.searchParams.get('code'),denied=url.searchParams.has('error');
+     for(const k of ['code','state','error','error_description','iss'])url.searchParams.delete(k);
+     history.replaceState(null,'',url.pathname+url.search+url.hash);
+     tab='sleep';render();corosBusy=true;updateCorosControls();
+     if(denied||!code){corosMessage='Connexion COROS annulée.';return;}
+     const result=await corosRequest({action:'finish',state,code});
+     if(!valid())return;if(!result.connected)throw Error();
+     await own().doc(corosPrefs).set({enabled:true});if(!valid())return;corosConnected=true;
+    }else{
+     const pref=await own().doc(corosPrefs).get();
+     if(!valid()||pref.data()?.enabled!==true)return;
+     const status=await corosRequest({action:'status'});if(!valid())return;corosConnected=status.connected===true;
+    }
+   }catch(e){if(valid())corosMessage=corosError(e);}
+   finally{corosBusy=false;updateCorosControls();}
+   if(corosConnected&&valid())void syncCoros(false);
   }
   function sleepSource(){
-   const data=imports[selected],manual=rows[selected]?.sleep;
+   const data=effectiveImport(selected),manual=rows[selected]?.sleep;
    if(!data){
     if(selected!==date)return '<p>Aucune nuit importée pour cette date.</p>';
     const android=/Android/i.test(navigator.userAgent);
     return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Android Le Général, active une seule fois la synchronisation automatique et autorise Santé Connect en arrière-plan. La nuit remonte dès qu’elle est disponible. « Synchroniser ma nuit » reste accessible en secours, ainsi que la détection Google sans montre. Les pas ne sont pas nécessaires.</p>
     <div class="lg-sleep-actions">${android?`<a href="${intent}">Ouvrir l’appli Android</a>`:''}<a href="${apk}">${android?'Installer ou mettre à jour':'Télécharger pour Android'}</a><button type="button" data-lg-manual-night>Saisir à la main</button></div>`;
+   }
+   if(data.source==='coros'){
+    const ratios=[['lightRatio','Sommeil léger (N1/N2 regroupés)'],['deepRatio','Sommeil profond (N3)'],['remRatio','Sommeil paradoxal (REM)']].filter(([k])=>Number.isInteger(data[k])).map(([k,label])=>'<li>'+label+' : '+fmt(data[k])+' %</li>').join('');
+    const timings=data.startLocal&&data.endLocal?'<p>Horaires COROS : '+esc(data.startLocal.slice(-5))+' → '+esc(data.endLocal.slice(-5))+'</p>':'';
+    const note=typeof manual?.night==='number'?'<p>Saisie manuelle prioritaire.</p>':'';
+    const extra=(Number.isInteger(data.corosScore)?'<p>Score COROS : '+fmt(data.corosScore)+' / 100 (distinct du score Le Général).</p>':'')+(validMinutes(data.awake)?'<p>Éveils : '+durationText(data.awake)+'</p>':'')+(validMinutes(data.nap)?'<p>Siestes COROS : '+durationText(data.nap)+(validMinutes(manual?.nap)?' · saisie manuelle prioritaire':'')+'</p>':'');
+    return '<p>'+durationText(data.night)+' · COROS</p>'+timings+(ratios?'<ul class="lg-sleep-phases">'+ratios+'</ul>':'<p>Phases non disponibles.</p>')+extra+note+(imports[selected]?'<p>Autre import Android conservé.</p>':'')+'<button type="button" data-lg-sleep-delete>Supprimer l’import COROS</button>';
    }
    const duration=durationText(data.night), direct=data.source==='google-sleep', source=direct?'Google Sleep (estimation)':'Santé Connect';
    const note=typeof manual?.night==='number'?' <p>Saisie manuelle prioritaire.</p>':'';
@@ -128,15 +243,15 @@
    }catch(_){sleepUnavailable=true;}
   }
   async function deleteSleepImport(){
-   if(!valid()||saving||loading||failed||!imports[selected])return;
+   if(!valid()||saving||loading||failed||!effectiveImport(selected))return;
    if(!confirm('Supprimer cette nuit importée ? Les saisies manuelles restent intactes.'))return;
-   const day=selected;saving=true;
+   const day=selected,coros=effectiveImport(selected)?.source==='coros';saving=true;
    const button=el.querySelector('[data-lg-sleep-delete]');
    if(button)button.disabled=true;
    try{
-    await own().doc(sleepPrefix+day).delete();
+    if(coros)await own().doc(corosPrefix+day).set({date:day,deleted:true});else await own().doc(sleepPrefix+day).delete();
     if(!valid())return;
-    delete imports[day];updateSleepView();message('Import supprimé.');
+    if(coros)delete corosImports[day];else delete imports[day];updateSleepView();message('Import supprimé.');
    }catch(_){if(valid()){updateSleepView();message('Suppression impossible. Réessaie.');}}
    finally{saving=false;}
   }
@@ -269,7 +384,7 @@
     tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Routine réalisée : 12,5 points. Séance réalisée : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div><div data-lg-coros-controls>'+corosControls()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
   }
   function render(focus){
    if(!valid())return;
@@ -338,6 +453,7 @@
      if(node)node.textContent=failed?'Score indisponible':scoreLine(score);
      updateMealPoints();if(error)message(error);
     }else render();
+    if(valid()&&!failed)void prepareCoros();
    }
   }
   const busy=()=>saving||view?.isBusy()===true;
@@ -357,6 +473,9 @@
   const click=e=>{
    const t=e.target.closest('button');
    if(!t||!valid())return;
+   if(t.hasAttribute('data-lg-coros-connect')){if(!hasDraft())void connectCoros();else message('Enregistre ta saisie avant de connecter COROS.');return;}
+   if(t.hasAttribute('data-lg-coros-sync')){void syncCoros(true);return;}
+   if(t.hasAttribute('data-lg-coros-disconnect')){void disconnectCoros();return;}
    if(t.hasAttribute('data-lg-sleep-delete')){void deleteSleepImport();return;}
    if(t.hasAttribute('data-lg-manual-night')){const input=el.querySelector('[name="night"]');input?.scrollIntoView({block:'center'});input?.focus({preventScroll:true});return;}
    if(t.hasAttribute('data-lg-history-link')){const target=el.querySelector('[data-lg-period]');target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});return;}
@@ -403,7 +522,7 @@
   window.addEventListener('pageshow',queueNutritionRefresh);
   window.addEventListener('focus',queueNutritionRefresh);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();unwatchSleep?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();unwatchSleep?.();unwatchCoros?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
-})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic);
+})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic);
