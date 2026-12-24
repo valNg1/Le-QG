@@ -1,0 +1,5 @@
+# Synchronisation automatique du sommeil
+
+Le PO a validé le 24 décembre une activation unique depuis Android, une synchronisation en arrière-plan dès disponibilité, Santé Connect prioritaire (REM), Google en secours, bouton manuel conservé. Android peut différer l'exécution selon batterie/réseau.
+
+Approches : import au lancement du site uniquement (ne fonctionne pas lorsque le téléphone reste fermé), ou traitement natif différé WorkManager (retenu), avec déclenchement Google et contrôle périodique Santé Connect. Consentement explicite et distinct, lié au compte et révocable. Aucun import de pas automatique, aucun son ni donnée brute. Préserver la saisie manuelle, les siestes, le score, et le document privé existant. Ne pas réimporter automatiquement un import supprimé après succès connu. Afficher l'état et la date du dernier succès confirmé ; le bouton manuel reste un secours. Lecture Santé Connect en arrière-plan uniquement si disponible et autorisée. Un envoi différé doit toujours contrôler compte, autorisation et consentement.

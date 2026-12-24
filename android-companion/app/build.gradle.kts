@@ -11,8 +11,8 @@ android {
         applicationId = "org.legeneral.pas"
         minSdk = 26            // plancher de la bibliothèque Health Connect
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -32,8 +32,9 @@ android {
 dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Health Connect : API officielle Android/Google pour lire les pas.
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha07")
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

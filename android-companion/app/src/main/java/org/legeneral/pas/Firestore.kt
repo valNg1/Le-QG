@@ -10,16 +10,16 @@ object Firestore {
         headers = mapOf("Authorization" to "Bearer $idToken"),
     )
 
-    /** Never replace a previously imported Health Connect record with a less detailed Google estimate. */
-    fun hasHealthConnectImport(idToken: String, uid: String, day: String): Boolean {
+    internal data class SleepDocument(val fields: JSONObject, val updateTime: String)
+    internal fun sleepDocument(idToken: String, uid: String, day: String): SleepDocument? {
         val res = Http.get(
             "https://firestore.googleapis.com/v1/projects/${Config.PROJECT_ID}/databases/(default)/documents/users/$uid/data/piliers-hc-$day",
             mapOf("Authorization" to "Bearer $idToken"),
         )
-        if (res.code == 404) return false
+        if (res.code == 404) return null
         if (!res.ok) throw IllegalStateException("Import existant indisponible")
-        val fields = JSONObject(res.body).optJSONObject("fields") ?: return false
-        return fields.has("night") && fields.optJSONObject("source")?.optString("stringValue") != "google-sleep"
+        val doc = JSONObject(res.body)
+        return SleepDocument(doc.optJSONObject("fields") ?: JSONObject(), doc.getString("updateTime"))
     }
 
     fun sleepTarget(idToken: String, uid: String): Long? {

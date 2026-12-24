@@ -9,12 +9,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
 
-    <!-- Permissions santé séparées : lecture des pas et du sommeil. Aucune lecture en
-         arrière-plan (READ_HEALTH_DATA_IN_BACKGROUND volontairement absente) :
-         la synchronisation se fait uniquement application ouverte. -->
+    <!-- Lecture santé limitée aux données autorisées, en arrière-plan uniquement sur consentement sommeil. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
 
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- Nécessaire pour détecter Health Connect sur Android 13 et moins. -->
     <queries>

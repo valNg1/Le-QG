@@ -21,7 +21,6 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.SleepSessionRecord
-import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
@@ -30,7 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.Instant
-import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 
@@ -45,10 +43,22 @@ class MainActivity : ComponentActivity() {
 
     private val readSleep = HealthPermission.getReadPermission(SleepSessionRecord::class)
     private var requestedSleep = false
+    private var requestedAuto = false
 
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
+        if (requestedAuto) {
+            requestedAuto = false
+            if (readSleep in granted && HealthSleepReader.readBackground in granted) {
+                show("Synchronisation automatique activée. La prochaine nuit disponible sera importée.")
+            } else {
+                show("Lecture en arrière-plan non autorisée. La détection Google reste possible ; Santé Connect reste disponible en manuel.")
+            }
+            AutoSleep.trigger(this)
+            refreshUi()
+            return@registerForActivityResult
+        }
         val requested = if (requestedSleep) readSleep else readSteps
         if (requested in granted) {
             if (requestedSleep) syncSleep()
@@ -67,6 +77,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var btnSettings: Button
     private lateinit var btnSync: Button
     private lateinit var btnSleep: Button
+    private lateinit var btnAuto: Button
+    private lateinit var btnAutoPermissions: Button
+    private lateinit var autoState: TextView
     private lateinit var btnDetect: Button
     private lateinit var btnStopDetect: Button
     private lateinit var detectState: TextView
@@ -126,6 +139,16 @@ class MainActivity : ComponentActivity() {
         loginBox.addView(email); loginBox.addView(password); loginBox.addView(btnLogin)
         root.addView(loginBox)
 
+        root.addView(TextView(this).apply {
+            text = "Avec ton accord, envoie automatiquement la nuit terminée (durée, horaires et phases disponibles) vers ton compte Le Général. Pas, sons et données cardiaques ne sont pas envoyés automatiquement."
+            textSize = 14f
+        })
+        btnAuto = btn("Activer la synchronisation automatique") { toggleAutoSleep() }
+        root.addView(btnAuto)
+        btnAutoPermissions = btn("Autoriser Santé Connect en arrière-plan") { requestAutoPermission() }
+        root.addView(btnAutoPermissions)
+        autoState = TextView(this).apply { textSize = 14f; setPadding(0, pad/2, 0, pad/2) }
+        root.addView(autoState)
         btnSleep = btn("Synchroniser ma nuit") { syncSleep() }
         root.addView(btnSleep)
         btnDetect = btn("Activer la détection sans montre (Google)") { requestGoogleSleep() }
@@ -163,7 +186,7 @@ class MainActivity : ComponentActivity() {
     private fun show(msg: String) { status.text = msg }
 
     private fun setBusy(busy: Boolean) {
-        listOf(btnLogin, btnPermission, btnSync, btnSleep, btnDetect, btnStopDetect, btnStepsOptions, btnLogout).forEach { it.isEnabled = !busy }
+        listOf(btnLogin, btnPermission, btnSync, btnSleep, btnAuto, btnAutoPermissions, btnDetect, btnStopDetect, btnStepsOptions, btnLogout).forEach { it.isEnabled = !busy }
     }
 
     /** Affiche seulement les boutons utiles à l'état courant. */
@@ -174,6 +197,16 @@ class MainActivity : ComponentActivity() {
         btnLogout.visibility = if (signedIn) View.VISIBLE else View.GONE
         btnSync.visibility = View.GONE
         btnSleep.visibility = View.GONE
+        btnAuto.visibility = if (signedIn) View.VISIBLE else View.GONE
+        autoState.visibility = btnAuto.visibility
+        btnAutoPermissions.visibility = View.GONE
+        val auto = AutoSleep.enabled(this)
+        btnAuto.text = if (auto) "Désactiver la synchronisation automatique" else "Activer la synchronisation automatique"
+        autoState.text = if (auto) {
+            val latest = AutoSleep.lastDay(this)?.let { "\nDernière nuit confirmée : $it." } ?: ""
+            "Synchronisation automatique active. " + (AutoSleep.status(this) ?: "En attente de données.") + latest
+        } else "Synchronisation automatique désactivée."
+        if (auto) AutoSleep.schedule(this)
         btnPermission.visibility = View.GONE
         btnSettings.visibility = View.GONE
         btnStepsOptions.visibility = View.GONE
@@ -184,8 +217,9 @@ class MainActivity : ComponentActivity() {
         if (signedIn) {
             btnSleep.visibility = View.VISIBLE
             val detected = GoogleSleep.latest(this, Instant.now(), ZoneId.systemDefault())
-            detectState.text = if (detected != null) "Nuit Google estimée : ${detected.minutes / 60} h %02d. Appuyez sur Synchroniser ma nuit pour l’importer.".format(detected.minutes % 60)
-                else if (GoogleSleep.allowed(this) && GoogleSleep.prefs(this).getString("owner", null) == Auth.uid(this)) "Détection activée : en attente d'une nuit. Aucun envoi automatique."
+            detectState.text = if (detected != null) ("Nuit Google estimée : ${detected.minutes / 60} h %02d. " +
+                if (auto) "Import automatique selon disponibilité." else "Appuyez sur Synchroniser ma nuit pour l’importer.").format(detected.minutes % 60)
+                else if (GoogleSleep.allowed(this) && GoogleSleep.prefs(this).getString("owner", null) == Auth.uid(this)) { if (auto) "Détection activée : en attente d’une nuit." else "Détection activée : en attente d'une nuit. Aucun envoi automatique." }
                 else "Option facultative : le téléphone estime la nuit. Aucune mesure des phases par cette source."
         }
 
@@ -215,6 +249,9 @@ class MainActivity : ComponentActivity() {
                 HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions()
             } catch (e: Exception) { emptySet() }
             if (!Auth.isSignedIn(this@MainActivity)) return@launch
+            if (AutoSleep.enabled(this@MainActivity) && try { HealthSleepReader.backgroundAvailable(this@MainActivity) } catch (_: Exception) { false }) {
+                btnAutoPermissions.visibility = if (readSleep in granted && HealthSleepReader.readBackground in granted) View.GONE else View.VISIBLE
+            }
             if (readSteps in granted) {
                 btnSync.visibility = View.VISIBLE
             } else {
@@ -232,7 +269,7 @@ class MainActivity : ComponentActivity() {
             try {
                 withContext(Dispatchers.IO) { Auth.signIn(this@MainActivity, e, p) }
                 password.text.clear()
-                show("Connecté. Touchez « Synchroniser ma nuit ».")
+                show("Connecté. Activez la synchronisation automatique ou synchronisez manuellement.")
             } catch (ex: AuthException) {
                 show(ex.message ?: "Connexion impossible.")
             } catch (ex: Exception) {
@@ -244,6 +281,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun doLogout() {
+        AutoSleep.logout(this)
         stopGoogleSleep(silent = true)
         Auth.signOut(this)
         stepsExpanded = false
@@ -254,7 +292,42 @@ class MainActivity : ComponentActivity() {
 
     private fun requestPermission() {
         requestedSleep = false
+        requestedAuto = false
         permissionLauncher.launch(setOf(readSteps))
+    }
+
+    private fun toggleAutoSleep() {
+        if (!Auth.isSignedIn(this)) return
+        if (AutoSleep.enabled(this)) {
+            AutoSleep.disable(this)
+            show("Synchronisation automatique désactivée. L'import manuel reste disponible.")
+            refreshUi()
+        } else {
+            AutoSleep.enable(this)
+            show("Synchronisation automatique activée. Autorisez Santé Connect et/ou activez la détection Google.")
+            refreshUi()
+            requestAutoPermission()
+        }
+    }
+
+    private fun requestAutoPermission() {
+        if (!AutoSleep.enabled(this)) return
+        lifecycleScope.launch {
+            try {
+                if (HealthSleepReader.backgroundAvailable(this@MainActivity)) {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val required = setOf(readSleep, HealthSleepReader.readBackground)
+                    if (!client.permissionController.getGrantedPermissions().containsAll(required)) {
+                        requestedAuto = true
+                        permissionLauncher.launch(required)
+                    } else AutoSleep.trigger(this@MainActivity)
+                } else {
+                    show("Lecture Santé Connect en arrière-plan indisponible sur cet appareil. Activez la détection Google pour l'import automatique.")
+                    AutoSleep.trigger(this@MainActivity)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { show("Autorisation Santé Connect indisponible ; la détection Google reste possible.") }
+        }
     }
 
     private fun openHealthConnectSettings() {
@@ -288,7 +361,10 @@ class MainActivity : ComponentActivity() {
         ActivityRecognition.getClient(this).requestSleepSegmentUpdates(GoogleSleep.pending(this),
             SleepSegmentRequest(SleepSegmentRequest.SEGMENT_EVENTS_ONLY))
             .addOnSuccessListener {
-                if (Auth.uid(this) == uid) show("Détection Google activée. La prochaine nuit estimée sera conservée sur ce téléphone jusqu’à sa synchronisation.")
+                if (Auth.uid(this) == uid) {
+                    show(if (AutoSleep.enabled(this)) "Détection Google activée, avec import automatique." else "Détection Google activée. La prochaine nuit estimée sera conservée sur ce téléphone jusqu’à sa synchronisation.")
+                    AutoSleep.trigger(this)
+                }
                 setBusy(false); refreshUi()
             }.addOnFailureListener {
                 GoogleSleep.clear(this); show("Détection Google indisponible. Santé Connect reste utilisable.")
@@ -306,38 +382,6 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    private suspend fun readHealthNight(now: Instant, zone: ZoneId): ImportedNight? {
-        val client = HealthConnectClient.getOrCreate(this)
-        val start = now.atZone(zone).toLocalDate().minusDays(2).atStartOfDay(zone).toInstant()
-        val sessions = mutableListOf<SleepWindow>()
-        var next: String? = null
-        do {
-            val response = client.readRecords(ReadRecordsRequest(
-                SleepSessionRecord::class, TimeRangeFilter.between(start, now), pageToken = next,
-            ))
-            for (record in response.records) {
-                val stages = record.stages.map { stage ->
-                    val type = when (stage.stage) {
-                        SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED,
-                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "awake"
-                        SleepSessionRecord.STAGE_TYPE_LIGHT -> "light"
-                        SleepSessionRecord.STAGE_TYPE_DEEP -> "deep"
-                        SleepSessionRecord.STAGE_TYPE_REM -> "rem"
-                        SleepSessionRecord.STAGE_TYPE_SLEEPING -> "sleeping"
-                        else -> "unknown"
-                    }
-                    StageWindow(stage.startTime, stage.endTime, type)
-                }
-                val awakeSeconds = stages.filter { it.type == "awake" }.sumOf { Duration.between(it.start, it.end).seconds.coerceAtLeast(0) }
-                val asleepMinutes = (Duration.between(record.startTime, record.endTime).seconds - awakeSeconds) / 60
-                sessions += SleepWindow(record.startTime, record.endTime, asleepMinutes,
-                    SleepSync.stageMinutes(record.startTime, record.endTime, stages))
-            }
-            next = response.pageToken
-        } while (next != null)
-        return SleepSync.latest(sessions, now, zone)
-    }
-
     private fun syncSleep() {
         setBusy(true); show("Recherche de la dernière nuit…")
         lifecycleScope.launch {
@@ -350,9 +394,10 @@ class MainActivity : ComponentActivity() {
                 if (HealthConnectClient.getSdkStatus(this@MainActivity) == HealthConnectClient.SDK_AVAILABLE) {
                     try {
                         val client = HealthConnectClient.getOrCreate(this@MainActivity)
-                        if (readSleep in client.permissionController.getGrantedPermissions()) hc = readHealthNight(now, zone)
+                        if (readSleep in client.permissionController.getGrantedPermissions()) hc = HealthSleepReader.read(this@MainActivity, now, zone)
                         else if (direct == null) {
                             requestedSleep = true
+                            requestedAuto = false
                             permissionLauncher.launch(setOf(readSleep))
                             return@launch
                         }
@@ -364,22 +409,16 @@ class MainActivity : ComponentActivity() {
                     show("Aucune nuit récente trouvée. Activez la détection sans montre ou vérifiez l’export de Sleep vers Santé Connect. Rien n’a été envoyé.")
                     return@launch
                 }
-                val result = withContext(Dispatchers.IO) {
-                    val token = Auth.freshIdToken(this@MainActivity)
-                    if (Auth.uid(this@MainActivity) != uid) throw AuthException("Compte modifié : rien n’a été envoyé.")
-                    if (night.source == "google-sleep" && Firestore.hasHealthConnectImport(token, uid, night.day)) null
-                    else {
-                        val target = Firestore.sleepTarget(token, uid)
-                        Firestore.commit(token, SleepSync.commitBody(Config.PROJECT_ID, uid, night, target))
-                    }
+                val result = SleepImport.send(this@MainActivity, uid, night, false) {
+                    if (night.source == "health-connect") HealthSleepReader.canRead(this@MainActivity, false)
+                    else GoogleSleep.allowed(this@MainActivity) && GoogleSleep.prefs(this@MainActivity).getString("owner", null) == uid
                 }
                 val source = if (night.source == "google-sleep") "Google (estimation)" else "Santé Connect"
-                if (result == null) show("Une nuit Santé Connect existe déjà pour cette date. Elle reste prioritaire.")
-                else if (result.ok) {
+                if (result.preserved) show("Une nuit est déjà synchronisée pour cette date. Elle reste disponible.")
+                else if (result.written) {
                     show("Nuit du ${night.day} synchronisée : ${night.minutes / 60} h %02d · $source. Retrouvez-la dans Le Général › Sommeil.".format(night.minutes % 60))
-                } else {
-                    show(if (result.code == 403) "Envoi refusé. Vérifiez que vous êtes connecté à votre compte Le Général." else Firestore.explain(result))
-                }
+                } else if (result.error != null) show(Firestore.explain(result.error))
+                else show("Aucun nouvel import.")
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: AuthException) {

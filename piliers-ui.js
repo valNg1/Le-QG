@@ -79,7 +79,7 @@
    if(!data){
     if(selected!==date)return '<p>Aucune nuit importée pour cette date.</p>';
     const android=/Android/i.test(navigator.userAgent);
-    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Le Général, touche « Synchroniser ma nuit ». Tu peux aussi activer la détection Google sans montre. Les pas ne sont pas nécessaires.</p>
+    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Android Le Général, active une seule fois la synchronisation automatique et autorise Santé Connect en arrière-plan. La nuit remonte dès qu’elle est disponible. « Synchroniser ma nuit » reste accessible en secours, ainsi que la détection Google sans montre. Les pas ne sont pas nécessaires.</p>
     <div class="lg-sleep-actions">${android?`<a href="${intent}">Ouvrir l’appli Android</a>`:''}<a href="${apk}">${android?'Installer ou mettre à jour':'Télécharger pour Android'}</a><button type="button" data-lg-manual-night>Saisir à la main</button></div>`;
    }
    const duration=durationText(data.night), direct=data.source==='google-sleep', source=direct?'Google Sleep (estimation)':'Santé Connect';
@@ -94,7 +94,7 @@
    const past7=days.filter(day=>day<=selected).slice(-7).map(day=>P.dayScore(scoredRow(day)));
    const regularity=P.sleepRegularity(past7);
    const trend=regularity.measured>0?'<p>Régularité (7 jours) : '+regularity.met+' nuit(s) à la cible sur '+regularity.measured+' mesurée(s).</p>':'';
-   return '<p>'+duration+' · '+source+'</p>'+timing+(phases?'<ul class="lg-sleep-phases">'+phases+'</ul>':'<p>Phases non disponibles.</p>')+efficiency+trend+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
+   return '<p>'+duration+' · '+source+'</p>'+(selected===date?'<p>La synchronisation automatique se règle une seule fois dans le compagnon Android.</p>':'')+timing+(phases?'<ul class="lg-sleep-phases">'+phases+'</ul>':'<p>Phases non disponibles.</p>')+efficiency+trend+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
   }
   function updateSleepView(){
    if(!valid()||loading||failed)return;

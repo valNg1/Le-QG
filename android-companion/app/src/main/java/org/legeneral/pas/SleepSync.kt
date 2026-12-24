@@ -51,7 +51,7 @@ internal object SleepSync {
     private fun int(value: Long) = JSONObject().put("integerValue", value.toString())
     private fun string(value: String) = JSONObject().put("stringValue", value)
 
-    fun commitBody(projectId: String, uid: String, night: ImportedNight, target: Long?): String {
+    fun commitBody(projectId: String, uid: String, night: ImportedNight, target: Long?, updateTime: String? = null, conditional: Boolean = false): String {
         val fields = JSONObject().put("night", int(night.minutes)).put("source", string(night.source))
         if (night.start != null && night.end != null && night.end > night.start) {
             fields.put("start", string(night.start.toString())).put("end", string(night.end.toString()))
@@ -61,8 +61,9 @@ internal object SleepSync {
         }
         if (target != null && target in 1..1440) fields.put("target", int(target))
         val name = "projects/$projectId/databases/(default)/documents/users/$uid/data/piliers-hc-${night.day}"
-        return JSONObject().put("writes", JSONArray().put(
-            JSONObject().put("update", JSONObject().put("name", name).put("fields", fields)),
-        )).toString()
+        val write = JSONObject().put("update", JSONObject().put("name", name).put("fields", fields))
+        if (conditional) write.put("currentDocument", if (updateTime == null) JSONObject().put("exists", false)
+            else JSONObject().put("updateTime", updateTime))
+        return JSONObject().put("writes", JSONArray().put(write)).toString()
     }
 }

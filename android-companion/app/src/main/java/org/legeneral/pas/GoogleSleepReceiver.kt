@@ -11,7 +11,7 @@ import com.google.android.gms.location.SleepSegmentEvent
 import java.time.Instant
 import java.time.ZoneId
 
-/** Google only delivers estimates into private local preferences. No Firebase access here. */
+/** Store the estimate locally; enqueue an import only after explicit automatic-sync consent. */
 class GoogleSleepReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = GoogleSleep.prefs(context)
@@ -31,6 +31,7 @@ class GoogleSleepReceiver : BroadcastReceiver() {
         if (latest.endTimeMillis < prefs.getLong("end", 0)) return
         prefs.edit().putLong("start", latest.startTimeMillis).putLong("end", latest.endTimeMillis)
             .putLong("minutes", latest.segmentDurationMillis / 60000L).apply()
+        AutoSleep.trigger(context)
     }
 }
 

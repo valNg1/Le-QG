@@ -21,7 +21,7 @@ object Auth {
     fun isSignedIn(ctx: Context) = prefs(ctx).getString("refresh", null) != null
     fun email(ctx: Context): String? = prefs(ctx).getString("email", null)
     fun uid(ctx: Context): String? = prefs(ctx).getString("uid", null)
-    fun signOut(ctx: Context) { prefs(ctx).edit().clear().apply() }
+    @Synchronized fun signOut(ctx: Context) { prefs(ctx).edit().clear().apply() }
 
     /** À appeler hors du thread principal. */
     fun signIn(ctx: Context, email: String, password: String) {
@@ -42,6 +42,7 @@ object Auth {
     /** Jeton d'identité valide (renouvelé si besoin). Hors thread principal. */
     fun freshIdToken(ctx: Context): String {
         val p = prefs(ctx)
+        val initialUid = p.getString("uid", null)
         val cached = p.getString("idToken", null)
         if (cached != null && System.currentTimeMillis() < p.getLong("expiresAt", 0) - 60_000) return cached
         val refresh = p.getString("refresh", null) ?: throw AuthException("Session absente : reconnectez-vous.")
@@ -51,15 +52,22 @@ object Auth {
             form, contentType = "application/x-www-form-urlencoded", headers = REF,
         )
         if (!res.ok) {
-            signOut(ctx)
+            synchronized(this) {
+                if (res.code in listOf(400, 401, 403) && p.getString("refresh", null) == refresh && p.getString("uid", null) == initialUid) signOut(ctx)
+            }
+            if (res.code == 429 || res.code >= 500) throw java.io.IOException("Renouvellement temporairement indisponible.")
             throw AuthException("Session expirée ou révoquée : reconnectez-vous.")
         }
         val j = JSONObject(res.body)
-        save(ctx, j.getString("user_id"), p.getString("email", "") ?: "", j.getString("id_token"), j.getString("refresh_token"), j.getString("expires_in").toLong())
+        synchronized(this) {
+            if (p.getString("refresh", null) != refresh || p.getString("uid", null) != initialUid || j.getString("user_id") != initialUid)
+                throw AuthException("Compte modifié : reconnectez-vous.")
+            save(ctx, j.getString("user_id"), p.getString("email", "") ?: "", j.getString("id_token"), j.getString("refresh_token"), j.getString("expires_in").toLong())
+        }
         return j.getString("id_token")
     }
 
-    private fun save(ctx: Context, uid: String, email: String, idToken: String, refresh: String, expiresInSec: Long) {
+    @Synchronized private fun save(ctx: Context, uid: String, email: String, idToken: String, refresh: String, expiresInSec: Long) {
         prefs(ctx).edit()
             .putString("uid", uid).putString("email", email)
             .putString("idToken", idToken).putString("refresh", refresh)

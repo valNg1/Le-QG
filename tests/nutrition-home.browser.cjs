@@ -148,6 +148,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await firstAction.click();
  await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
  await page.getByText('Santé Connect sur Android',{exact:true}).waitFor();
+ await page.getByText(/active une seule fois la synchronisation automatique/).waitFor();
  assert.equal(await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).count(),0);
  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome Android'}));
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
@@ -522,7 +523,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });
 
-test('Android exposes a sleep-first companion and two independent permissions',()=>{
+test('Android exposes sleep-first companion, manual and opt-in background permissions',()=>{
  const app=fs.readFileSync('android-companion/app/src/main/java/org/legeneral/pas/MainActivity.kt','utf8');
  const manifest=fs.readFileSync('android-companion/app/src/main/AndroidManifest.xml','utf8');
  assert.match(manifest,/android:label="Le Général"/);
@@ -533,7 +534,13 @@ test('Android exposes a sleep-first companion and two independent permissions',(
  assert.match(manifest,/ACTIVITY_RECOGNITION/);
  assert.match(manifest,/android:name="\.GoogleSleepReceiver" android:exported="false"/);
  assert.match(app,/SleepSync\.preferred\(hc, direct\)/);
- assert.doesNotMatch(manifest,/<uses-permission[^>]*READ_HEALTH_DATA_IN_BACKGROUND/);
+ assert.match(manifest,/<uses-permission[^>]*READ_HEALTH_DATA_IN_BACKGROUND/);
+ assert.match(app,/Activer la synchronisation automatique/);
+ assert.match(app,/AutoSleep\.disable\(this\)/);
+ const worker=fs.readFileSync('android-companion/app/src/main/java/org/legeneral/pas/SleepAutoWorker.kt','utf8');
+ assert.match(worker,/AutoSleep\.allowed\(c, generation\)/);
+ assert.match(worker,/HealthSleepReader\.canRead\(c, true\)/);
+ assert.doesNotMatch(worker,/StepsRecord|syncNow/);
  assert.match(app,/root\.addView\(btnSleep\)[\s\S]*root\.addView\(btnStepsOptions\)/);
  assert.match(app,/permissionLauncher\.launch\(setOf\(readSleep\)\)/);
  assert.match(app,/permissionLauncher\.launch\(setOf\(readSteps\)\)/);
