@@ -1,13 +1,13 @@
 # Le Général — compagnon Android
 
-Lit les pas et, avec une autorisation séparée, la durée de la dernière nuit dans **Santé Connect**. Envoi à la demande vers **votre** compte Le Général.
+Lit les pas et, avec une autorisation séparée, la durée et les phases disponibles de la dernière nuit dans **Santé Connect** ou une estimation locale via Google Sleep API. Envoi à la demande vers **votre** compte Le Général.
 
 ## Ce que fait / ne fait pas l'application
 
 | Fait | Ne fait pas |
 |---|---|
 | Lit les pas des 7 derniers jours quand vous appuyez sur « Synchroniser mes pas » | Aucune lecture en arrière-plan (permission `READ_HEALTH_DATA_IN_BACKGROUND` volontairement absente) |
-| Envoie un document par jour vers `users/{votre uid}/healthSteps/{date}` | Aucune fréquence cardiaque, aucun horaire ni phase de sommeil envoyés |
+| Envoie un document par jour vers `users/{votre uid}/healthSteps/{date}` | Aucune fréquence cardiaque, SpO₂, position ni enregistrement audio envoyé |
 | Ne conserve pas votre mot de passe (seulement un jeton de renouvellement, privé au téléphone) | Aucune clé privée, aucun service account |
 | N'envoie jamais de 0 pour un jour sans enregistrement | Aucune sauvegarde cloud du jeton (`allowBackup=false`) |
 
@@ -48,7 +48,11 @@ La page s’ouvre sur le sommeil. Les pas restent disponibles sous **Pas (facult
 1. Dans l’application Android, touchez **Synchroniser ma nuit** et autorisez le sommeil en lecture seule.
 2. Votre application de suivi doit déjà écrire ses nuits dans Santé Connect. L’import retient une séance de nuit terminée, datée du réveil ; une sieste ne remplace pas la nuit.
 3. Vérifiez la durée dans **Le Général › Sommeil** sur le web. Elle compte dans le score si une cible est définie ; une nuit saisie à la main est prioritaire. Les siestes manuelles ne sont pas modifiées.
-4. Le document privé du compte ne contient que la durée et, s’il est renseigné, le repère du Général utilisé pour le score. **Supprimer l’import** efface ce document depuis l’onglet Sommeil. Vous pouvez aussi retirer l’autorisation Android à tout moment. Aucune synchronisation en arrière-plan.
+4. Le document privé contient la date du réveil, la durée, la source, les horaires disponibles, les durées agrégées de phases connues et éventuellement le repère utilisé pour le score. Les phases Google restent absentes. Une nuit Santé Connect est prioritaire sur une estimation Google du même jour. **Supprimer l’import** efface ce document depuis l’onglet Sommeil. Vous pouvez aussi retirer l’autorisation Android à tout moment. Aucun envoi en arrière-plan.
+
+## Détection sans montre (facultative)
+
+Sur Android 10+, activez « Activer la détection sans montre (Google) » et autorisez uniquement l’activité physique. Elle se poursuit localement et reçoit les événements Google Play Services ; le téléphone n’envoie rien au Général avant « Synchroniser ma nuit ». Une nuit estimée n’est pas une mesure médicale ni une estimation des phases REM ou profond. Le résultat local est lié au compte et effacé à la déconnexion ou à la désactivation. L’ancien POC reste indépendant. Si aucune nuit n’est reçue, aucune valeur n’est créée.
 
 ## Cas particuliers
 

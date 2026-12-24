@@ -67,7 +67,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   let consent=false;
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
   const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
-  window.syncNight=()=>{imported.set(day(),{night:420,target:480});notifySleep();};
+  window.syncNight=(extra={})=>{imported.set(day(),{night:420,target:480,...extra});notifySleep();};
   let referenceMode='none';
   window.changeReferenceFromAnotherSession=(mode,notify=true)=>{referenceMode=mode;if(notify)for(const listener of referenceWatchers)listener({metadata:{fromCache:false}});};
   const snap=(id,value)=>({id,exists:value!==undefined,data:()=>value});
@@ -353,6 +353,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Enregistré.',{exact:true}).waitFor();
  await page.evaluate(()=>window.syncNight());
  await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ await page.evaluate(()=>window.syncNight({source:'google-sleep',start:'2026-12-23T22:57:00Z',end:'2026-12-24T06:09:00Z'}));
+ await page.getByText('7 h 00 · Google Sleep (estimation)',{exact:true}).waitFor();
+ await page.getByText('Horaires estimés',{exact:false}).waitFor();
+ await page.evaluate(()=>window.syncNight({source:'health-connect',awake:20,light:190,deep:120,rem:90}));
+ await page.getByText('Sommeil profond : 2 h 00',{exact:false}).waitFor();
+ await page.getByText('Sommeil paradoxal (REM) : 1 h 30',{exact:false}).waitFor();
+ await page.evaluate(()=>window.syncNight());
+ await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'');
  assert.equal(await page.locator('[name=nap]').inputValue(),'20');
  assert.match(await page.locator('#lg-detail-score').innerText(),/23 \/ 25/);
@@ -522,6 +530,9 @@ test('Android exposes a sleep-first companion and two independent permissions',(
  assert.match(manifest,/android:scheme="legeneral" android:host="sleep"/);
  assert.match(manifest,/READ_SLEEP/);
  assert.match(manifest,/READ_STEPS/);
+ assert.match(manifest,/ACTIVITY_RECOGNITION/);
+ assert.match(manifest,/android:name="\.GoogleSleepReceiver" android:exported="false"/);
+ assert.match(app,/SleepSync\.preferred\(hc, direct\)/);
  assert.doesNotMatch(manifest,/<uses-permission[^>]*READ_HEALTH_DATA_IN_BACKGROUND/);
  assert.match(app,/root\.addView\(btnSleep\)[\s\S]*root\.addView\(btnStepsOptions\)/);
  assert.match(app,/permissionLauncher\.launch\(setOf\(readSleep\)\)/);

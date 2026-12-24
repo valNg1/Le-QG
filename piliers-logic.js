@@ -129,7 +129,7 @@
  function remainingActions(input={}){
   const sleep=sleepScore(input.sleep),m=input.mobility||{},mental=input.mental||{}, out=[];
   const add=(id,tab,focus,label,hint)=>out.push({id,tab,focus,label,hint});
-  if(!sleep.hasNight)add('sleep','sleep','sleep-source','Renseigner ma nuit','Importe ta nuit via Santé Connect ou saisis-la à la main.');
+  if(!sleep.hasNight)add('sleep','sleep','sleep-source','Renseigner ma nuit','Importe ta nuit via l’appli Android ou saisis-la à la main.');
   else if(sleep.status==='unconfigured')add('sleep-target','sleep','target','Définir ma cible de repos','Ta nuit est enregistrée. Ajoute ta cible pour la comparer.');
   if(m.routine!==true)add('routine','mobility','routine',boolean(m.routine)?'Faire ma routine de mobilité':'Prévoir ma routine de mobilité','Une courte routine suffit pour commencer.');
   const sessions={endurance:'Endurance',vo2:'VO₂ max',force:'Renforcement',yoga:'Assouplissement / Yoga'};
@@ -165,7 +165,7 @@
  }
  function nextAction(day,inputs={}){
   const p=day.pillars;
-  if(!p.sleep.hasNight)return {id:'sleep-import',tab:'sleep',label:'Importer ma nuit',hint:'Santé Connect sur Android, ou saisie manuelle.',focus:'sleep-source'};
+  if(!p.sleep.hasNight)return {id:'sleep-import',tab:'sleep',label:'Importer ma nuit',hint:'Application Android, ou saisie manuelle.',focus:'sleep-source'};
   if(p.sleep.status==='unconfigured')return {id:'sleep-target',tab:'sleep',label:'Définir ma cible de repos',hint:'Ta nuit est enregistrée. Ajoute ta cible pour la comparer.',focus:'target'};
   if(p.nutrition.points===null)return {id:'nutrition',tab:'nutrition',label:p.nutrition.status==='unconfigured'?'Choisir mon repère nutrition':'Compléter mes apports',hint:p.nutrition.status==='unconfigured'?'Compare tes apports au repère de ton choix.':'Renseigne ton dernier repas ou ses apports connus.',focus:p.nutrition.status==='unconfigured'?'reference':null};
   if(p.mobility.points===null)return {id:'mobility',tab:'mobility',label:'Noter ma mobilité',hint:'Indique si tu as fait ta routine ou une séance prévue.',focus:'routine'};

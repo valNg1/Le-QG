@@ -14,8 +14,8 @@ class PermissionsRationaleActivity : ComponentActivity() {
             textSize = 16f
             text = "Le Général importe votre nuit dans Santé Connect. L’autorisation de lecture des pas est indépendante et facultative.\n\n" +
                 "• Les pas des 7 derniers jours sont envoyés vers VOTRE compte Le Général, lorsque vous appuyez sur « Synchroniser mes pas ».\n" +
-                "• Ces données sont strictement personnelles : les autres membres du foyer et les administrateurs ne peuvent pas les lire.\n" +
-                "• « Synchroniser ma nuit » envoie seulement la date du réveil et la durée, sans phases ni horaires. Aucun accès en arrière-plan.\n" +
+                "• Ces données sont strictement personnelles : les autres utilisateurs et les administrateurs ne peuvent pas les lire.\n" +
+                "• « Synchroniser ma nuit » envoie la date du réveil, la durée, les horaires et les phases agrégées disponibles. Santé Connect n’est lu qu’à la demande. La détection Google facultative conserve une estimation locale jusqu’à l’import. Aucun son ni donnée cardiaque envoyé.\n" +
                 "• Vous pouvez retirer l'autorisation à tout moment dans les réglages Health Connect, et supprimer les données envoyées depuis « Sommeil » pour la nuit et « Santé & Équilibre » pour les pas."
         }
         setContentView(ScrollView(this).apply { addView(tv) })

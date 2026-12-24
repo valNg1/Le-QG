@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Envoi vers Firebase (Auth + Firestore). -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
 
     <!-- Permissions santé séparées : lecture des pas et du sommeil. Aucune lecture en
          arrière-plan (READ_HEALTH_DATA_IN_BACKGROUND volontairement absente) :
@@ -36,6 +41,8 @@
                 <data android:scheme="legeneral" android:host="sleep" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".GoogleSleepReceiver" android:exported="false" />
 
         <!-- Écran « pourquoi cette permission » exigé par Health Connect. -->
         <activity

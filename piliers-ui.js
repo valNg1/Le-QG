@@ -10,6 +10,9 @@
  const grams=v=>Number.isFinite(v)?gramNumbers.format(v):'—';
  const scoreLine=s=>s.points===null?states[s.status]:fmt(s.points)+' / 25 · '+(s.provisional||s.status==='partial'?'Provisoire':states[s.status]);
  const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
+ const durationText=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0');
+ const validMinutes=v=>Number.isInteger(v)&&v>=0&&v<=1440;
+ const validTime=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
  const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
  const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
  function monday(d){const t=new Date(d+'T12:00:00');t.setDate(t.getDate()-(t.getDay()+6)%7);return H.dateKey(t);}
@@ -76,12 +79,22 @@
    if(!data){
     if(selected!==date)return '<p>Aucune nuit importée pour cette date.</p>';
     const android=/Android/i.test(navigator.userAgent);
-    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Le Général, touche « Synchroniser ma nuit ». Les pas ne sont pas nécessaires.</p>
+    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Le Général, touche « Synchroniser ma nuit ». Tu peux aussi activer la détection Google sans montre. Les pas ne sont pas nécessaires.</p>
     <div class="lg-sleep-actions">${android?`<a href="${intent}">Ouvrir l’appli Android</a>`:''}<a href="${apk}">${android?'Installer ou mettre à jour':'Télécharger pour Android'}</a><button type="button" data-lg-manual-night>Saisir à la main</button></div>`;
    }
-   const minutes=data.night, duration=Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0');
+   const duration=durationText(data.night), direct=data.source==='google-sleep', source=direct?'Google Sleep (estimation)':'Santé Connect';
    const note=typeof manual?.night==='number'?' <p>Saisie manuelle prioritaire.</p>':'';
-   return '<p>'+duration+' · Santé Connect</p>'+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
+   const formatTime=value=>new Date(value).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+   const hasTimes=validTime(data.start)&&validTime(data.end)&&Date.parse(data.end)>Date.parse(data.start);
+   const elapsed=hasTimes?Math.round((Date.parse(data.end)-Date.parse(data.start))/60000):null;
+   const timing=hasTimes?'<p>'+ (direct?'Horaires estimés':'Horaires enregistrés')+' : '+formatTime(data.start)+' → '+formatTime(data.end)+'</p>':'';
+   const labels={light:'Sommeil léger',deep:'Sommeil profond',rem:'Sommeil paradoxal (REM)',awake:'Éveils'};
+   const phases=direct?'':Object.entries(labels).filter(([key])=>validMinutes(data[key])).map(([key,title])=>'<li>'+title+' : '+durationText(data[key])+(key!=='awake'&&data.night>0?' · '+fmt(100*data[key]/data.night)+' %':'')+'</li>').join('');
+   const efficiency=!direct&&validMinutes(data.awake)&&elapsed>0&&data.night<=elapsed?'<p>Efficacité estimée : '+fmt(100*data.night/elapsed)+' %</p>':'';
+   const past7=days.filter(day=>day<=selected).slice(-7).map(day=>P.dayScore(scoredRow(day)));
+   const regularity=P.sleepRegularity(past7);
+   const trend=regularity.measured>0?'<p>Régularité (7 jours) : '+regularity.met+' nuit(s) à la cible sur '+regularity.measured+' mesurée(s).</p>':'';
+   return '<p>'+duration+' · '+source+'</p>'+timing+(phases?'<ul class="lg-sleep-phases">'+phases+'</ul>':'<p>Phases non disponibles.</p>')+efficiency+trend+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
   }
   function updateSleepView(){
    if(!valid()||loading||failed)return;
@@ -102,7 +115,12 @@
      const next={};
      docs.forEach(doc=>{
       const day=doc.id.slice(sleepPrefix.length), value=doc.data();
-      if(doc.id.startsWith(sleepPrefix)&&days.includes(day)&&Number.isInteger(value?.night)&&value.night>=1&&value.night<=1440)next[day]={night:value.night,target:value.target};
+      if(doc.id.startsWith(sleepPrefix)&&days.includes(day)&&Number.isInteger(value?.night)&&value.night>=1&&value.night<=1440){
+       const item={night:value.night,target:value.target,source:value.source==='google-sleep'?'google-sleep':'health-connect'};
+       if(validTime(value.start)&&validTime(value.end)&&Date.parse(value.end)>Date.parse(value.start)){item.start=value.start;item.end=value.end;}
+       if(item.source==='health-connect')for(const key of ['awake','light','deep','rem'])if(validMinutes(value[key])&&(key==='awake'||value[key]<=value.night))item[key]=value[key];
+       next[day]=item;
+      }
      });
      if(!sleepUnavailable&&JSON.stringify(next)===JSON.stringify(imports))return;
      imports=next;sleepUnavailable=false;updateSleepView();
