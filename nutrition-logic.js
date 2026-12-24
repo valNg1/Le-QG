@@ -75,7 +75,14 @@
   const min=kcal(input.min,'Bas de la zone'),max=kcal(input.max,'Haut de la zone');
   if(weight!==null&&weight<=0)throw Error('Le poids de forme doit être supérieur à zéro.');
   if((min===null)!==(max===null)||min!==null&&min>max)throw Error('Renseigne les deux bornes, du minimum au maximum.');
-  return {objective,weight,min,max};
+  const goal={objective,weight,min,max};
+  if(input.age!==undefined&&input.age!==null&&input.age!==''){
+   if(!['number','string'].includes(typeof input.age)||!String(input.age).trim())throw Error('Âge invalide.');
+   const age=Number(input.age);
+   if(!Number.isInteger(age)||age<1||age>120)throw Error('Âge : indique un nombre entier d’années (1 à 120).');
+   goal.age=age;
+  }
+  return goal;
  }
  function energyZone(summary,goal){
   if(summary.total===null||summary.partial||goal.min===null||goal.max===null)return null;
@@ -90,6 +97,17 @@
   const result={mode};
   for(const k of CHART_KEYS){const value=num(input[k],FIELDS[k][2],FIELDS[k][0]);if(value==null||value<=0)throw Error('Renseigne un repère positif pour chaque apport.');result[k]=value;}
   return result;
+ }
+ // Proposition, jamais enregistrée automatiquement. L'atelier documente les
+ // bornes de comparaison pour les sportifs adultes, pas une prescription ni
+ // des coefficients pour les objectifs de poids, mineurs ou seniors.
+ function suggestReference(profile={},reference={}){
+  try{
+   if(parseReference(reference).mode!=='none')return null;
+   const {objective,weight,age}=parseEnergyGoal(profile);
+   if(objective!=='performance'||!Number.isInteger(age)||age<18||age>=65||weight===null||weight<30||weight>200)return null;
+   return parseReference({mode:'custom',protein:Math.round(weight*1.5),carbs:Math.round(weight*4),fat:Math.round(weight*.8),fiber:30});
+  }catch(_){return null;}
  }
  function chartModel(t,reference={mode:'none'}){
   const pref=parseReference(reference),ref=pref.mode==='workshop'?WORKSHOP:pref.mode==='custom'?pref:null;
@@ -127,5 +145,5 @@
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,chartModel,textSuggestion,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
+ return {FIELDS,TYPES,CHART_KEYS,parseReference,suggestReference,chartModel,textSuggestion,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
 });

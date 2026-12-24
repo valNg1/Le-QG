@@ -207,10 +207,11 @@
     <section class="pn-chart" aria-label="Énergie du jour">
       <div id="pn-energy" aria-live="polite"></div>
       ${readOnly?'':`<details class="pn-references" id="pn-energy-settings"><summary>Ma zone calorique (facultative)</summary>
-        <p class="pd-help">Le bas et le haut de la zone sont les deux bornes de ta fourchette quotidienne en kcal. Si tu n’as pas encore de repère, laisse les deux champs vides : tes kcal restent visibles. Le poids de forme et l’objectif ne changent pas le score Nutrition.</p>
+        <p class="pd-help">Le bas et le haut de la zone sont les deux bornes de ta fourchette quotidienne en kcal. Si tu n’as pas encore de repère, laisse les deux champs vides : tes kcal restent visibles. Ton profil peut servir à proposer des repères nutritionnels, mais il ne change pas ton score sans ta validation.</p>
         <div class="pd-columns">
           <label>Objectif<select id="pn-energy-objective" aria-label="Objectif"><option value="">Non renseigné</option>${Object.entries(N.ENERGY_OBJECTIVES).map(([v,label])=>`<option value="${v}">${esc(label)}</option>`).join('')}</select></label>
           <label>Poids de forme (kg)<input id="pn-energy-weight" type="number" step="0.1" min="0.1" max="500" inputmode="decimal" placeholder="Facultatif"></label>
+          <label>Âge (années)<input id="pn-energy-age" type="number" step="1" min="1" max="120" inputmode="numeric" placeholder="Facultatif"></label>
           <label>Bas de la zone (kcal/j)<input id="pn-energy-min" type="number" step="1" min="1" max="50000" inputmode="numeric" placeholder="Facultatif"></label>
           <label>Haut de la zone (kcal/j)<input id="pn-energy-max" type="number" step="1" min="1" max="50000" inputmode="numeric" placeholder="Facultatif"></label>
         </div>
@@ -218,6 +219,7 @@
         <p class="pd-message" id="pn-energy-message" role="status"></p>
       </details>`}
     </section>
+    <section id="pn-reference-proposal" class="pn-chart" aria-label="Mes repères nutritionnels" hidden></section>
     <div id="pn-chart" class="pn-chart" aria-live="polite"></div>
     <div id="pn-totals" class="pn-metrics" aria-live="polite"${compact?' hidden':''}></div>
     <details class="pn-references" id="pn-reference-settings"${readOnly?' hidden':''}><summary>Repère du graphique</summary>
@@ -296,22 +298,52 @@
     ${detail?`<p class="pd-help">${esc(detail)}</p>`:''}<p class="pd-help">${esc(annotation)}</p>`;
   }
   function showEnergyGoal(){
-   for(const k of ['objective','weight','min','max'])if($('energy-'+k))$('energy-'+k).value=energyGoal[k]??'';
+   for(const k of ['objective','weight','age','min','max'])if($('energy-'+k))$('energy-'+k).value=energyGoal[k]??'';
   }
   $('energy-save')?.addEventListener('click',async()=>{
    if(!valid()||busy||!loaded||!energyGoalAvailable)return;
    const status=$('energy-message');status.classList.remove('pd-error');
    try{
-    const goal=N.parseEnergyGoal(Object.fromEntries(['objective','weight','min','max'].map(k=>[k,$('energy-'+k).value])));
+    const goal=N.parseEnergyGoal(Object.fromEntries(['objective','weight','age','min','max'].map(k=>[k,$('energy-'+k).value])));
     lock(true);status.textContent='Enregistrement…';
     const saved=await store.saveEnergyGoal(goal);
-    if(valid()){energyGoal=saved;showEnergyGoal();renderEnergy();status.textContent='Repère calorique enregistré.';}
+    if(valid()){energyGoal=saved;showEnergyGoal();renderEnergy();renderReferenceProposal();status.textContent='Repère calorique enregistré.';}
    }catch(err){
     if(valid()){status.textContent=err?.message||'Repère indisponible.';status.classList.add('pd-error');}
    }finally{if(valid())lock(false);}
   });
+  function renderReferenceProposal(){
+   const box=$('reference-proposal');
+   if(!box)return;
+   box.hidden=readOnly||!referenceAvailable||reference.mode!=='none';
+   if(box.hidden)return;
+   const proposal=energyGoalAvailable?N.suggestReference(energyGoal,reference):null;
+   const missing=energyGoalAvailable&&(!energyGoal.objective||!energyGoal.weight||!energyGoal.age);
+   const intro='Tes repas sont conservés. Le score Nutrition se calcule dès que tu as validé des repères.';
+   box.innerHTML=proposal?
+    `<strong>Proposition issue de ton profil sportif</strong><p class="pd-help">${intro} Exemple de l’atelier sportif adapté au poids de forme (adulte 18–64 ans). Ce n’est pas une prescription.</p><p>${N.CHART_KEYS.map(k=>esc(N.FIELDS[k][0])+' '+fmt(proposal[k])+' g/j').join(' · ')}</p><button type="button" class="pd-secondary" data-reference-action="proposal">Examiner la proposition</button>`:
+    `<strong>Repères nutritionnels à définir</strong><p class="pd-help">${intro} ${!energyGoalAvailable?'Profil indisponible. Actualise pour le relire.':missing?'Complète uniquement les informations manquantes : objectif, poids de forme, âge.':'Aucune proposition chiffrée documentée pour ce profil. Indique les repères personnels qui te conviennent.'}</p>${missing?'<button type="button" class="pd-secondary" data-reference-action="profile">Compléter mon profil</button>':''}<button type="button" class="pd-secondary" data-reference-action="manual">Choisir mes repères</button>`;
+   box.querySelectorAll('button').forEach(button=>button.disabled=busy||!loaded);
+  }
+  $('reference-proposal')?.addEventListener('click',e=>{
+   const action=e.target.closest('button')?.dataset.referenceAction;
+   if(!valid()||busy||!loaded||!referenceAvailable||reference.mode!=='none'||!action)return;
+   if(action==='profile'){
+    const panel=$('energy-settings');panel.open=true;panel.scrollIntoView({block:'center'});
+    $('energy-'+(!energyGoal.objective?'objective':!energyGoal.weight?'weight':'age'))?.focus();return;
+   }
+   const panel=$('reference-settings');
+   if(action==='proposal'){
+    const proposal=N.suggestReference(energyGoal,reference);if(!proposal)return;
+    $('reference-mode').value='custom';$('reference-custom').hidden=false;
+    for(const k of N.CHART_KEYS)$('ref-'+k).value=proposal[k];
+    referenceDirty=true;$('reference-message').textContent='Vérifie ou ajuste les valeurs, puis applique le repère pour calculer ton score.';
+   }
+   panel.open=true;panel.scrollIntoView({block:'center'});
+  });
   function renderChart(totals=N.totals(rows)){
    $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
+   renderReferenceProposal();
   }
   function showReference(){
    $('reference-mode').value=reference.mode;
@@ -476,7 +508,7 @@
    catch(_){if(valid())$('analysis-status').textContent='Réglage non enregistré. Réessaie.';}
    finally{if(valid())lock(false);}
   });
-  lock(true);(async()=>{try{const [meals,pref,enabled,energy]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false})),store.analysisEnabled&&!readOnly?store.getAnalysisConsent().catch(()=>false):false,!readOnly?store.getEnergyGoal().then(goal=>({goal,ok:true}),()=>({goal:N.parseEnergyGoal(),ok:false})):{goal:N.parseEnergyGoal(),ok:false}]);if(!valid())return;rows=meals;energyGoal=energy.goal;energyGoalAvailable=energy.ok;showEnergyGoal();if(!readOnly&&!energy.ok)$('energy-message').textContent='Repère calorique indisponible. Actualise pour réessayer.';reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;optedIn=enabled;showOptIn();render();message('');if(store.analysisEnabled&&!readOnly)watchStop=store.watch(date,refreshAnalysis);if(!readOnly&&initialReference){$('reference-settings').open=true;$('reference-settings').scrollIntoView({block:'center'});} }catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid()){lock(false);if(!readOnly&&initialEditor&&open(null))$('editor').scrollIntoView({block:'nearest'});}}})();
+  lock(true);(async()=>{try{const [meals,pref,enabled,energy]=await Promise.all([store.list(date),store.getReference().then(p=>({p,ok:true}),()=>({p:N.parseReference(),ok:false})),store.analysisEnabled&&!readOnly?store.getAnalysisConsent().catch(()=>false):false,!readOnly?store.getEnergyGoal().then(goal=>({goal,ok:true}),()=>({goal:N.parseEnergyGoal(),ok:false})):{goal:N.parseEnergyGoal(),ok:false}]);if(!valid())return;rows=meals;energyGoal=energy.goal;energyGoalAvailable=energy.ok;showEnergyGoal();if(!readOnly&&!energy.ok)$('energy-message').textContent='Repère calorique indisponible. Actualise pour réessayer.';reference=pref.p;referenceAvailable=pref.ok;showReference();if(!pref.ok)$('reference-message').textContent='Repère indisponible : affichage en grammes. Actualise pour réessayer.';loaded=true;optedIn=enabled;showOptIn();render();message('');if(store.analysisEnabled&&!readOnly)watchStop=store.watch(date,refreshAnalysis);if(!readOnly&&initialReference){if(!$('reference-proposal').hidden){$('reference-proposal').scrollIntoView({block:'center'});}else{$('reference-settings').open=true;$('reference-settings').scrollIntoView({block:'center'});}} }catch(_){message('Lecture des repas impossible. Actualise pour réessayer.',true);}finally{if(valid()){lock(false);if(!readOnly&&initialEditor&&open(null))$('editor').scrollIntoView({block:'nearest'});}}})();
   return {isDirty:()=>dirty||referenceDirty,isBusy:()=>busy,close(){closed=true;clearTimeout(watchTimer);watchStop?.();photo=undefined;rows=[];el.replaceChildren();}};
  }
  return {createStore,mount,compress,chartMarkup};
