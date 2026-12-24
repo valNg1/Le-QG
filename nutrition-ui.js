@@ -254,12 +254,24 @@
       <div class="pd-columns">${Object.entries(N.FIELDS).map(([k,[label,unit,max]])=>`<label>${label} (${unit})<input form="pd-meal-form" id="pn-${k}" type="number" step="any" min="0" max="${max}" inputmode="decimal" placeholder="—"></label>`).join('')}</div>
       <label>Origine des chiffres<select form="pd-meal-form" id="pn-source"><option value="unknown">Non précisée</option><option value="label">Étiquette / table nutritionnelle</option><option value="estimate">Estimation</option></select></label>
       <details class="pn-references" id="pn-name-settings"><summary>Ajouter un nom (facultatif)</summary><label>Nom du repas<input form="pd-meal-form" id="pn-name" maxlength="160" placeholder="Ex. clémentine ou salade"></label></details>
+      ${store.estimateText&&!readOnly?`<button type="button" class="pd-secondary" id="pn-name-estimate" hidden></button><p class="pd-help" id="pn-name-estimate-help" hidden>Seul ce texte est envoyé à OpenAI, sans la photo ni le journal. Les valeurs proposées ne sont ajoutées aux totaux qu’à l’enregistrement.</p>`:''}
       <label>Note facultative<textarea form="pd-meal-form" id="pn-notes" maxlength="500" rows="2" placeholder="Ex. cappuccino, 150 mL"></textarea></label>
       ${store.canRetry&&!readOnly?`<label class="pd-help" id="pn-share-note-label" hidden><input type="checkbox" id="pn-share-note"> Joindre cette note à l’analyse OpenAI de la photo (facultatif)</label>`:''}
       <button type="button" id="pn-save" class="pd-primary">Enregistrer le repas</button><button type="button" id="pn-cancel" class="pd-secondary">Annuler</button>
     </div>
     <p id="pn-message" class="pd-message" role="status">Chargement des repas…</p>
    </section>`;
+  const clean160=t=>String(t||'').replace(/[\x00-\x1f\x7f]+/g,' ').trim().slice(0,160);
+  // Texte décrivant l'aliment : le nom s'il est personnalisé, sinon la note.
+  function rowText(r){const title=r?.name&&![r.type,N.defaultMealName(r.type)].includes(r.name)?r.name:'';return clean160(title||r?.notes);}
+  function editorText(){return clean160($('name').value)||clean160($('notes').value);}
+  function refreshSuggest(){
+   const b=$('name-estimate');if(!b)return;
+   const text=editorText(),empty=N.CHART_KEYS.every(k=>$(k).value==='');
+   const show=text.length>=2&&empty&&!busy&&loaded;
+   b.hidden=!show;$('name-estimate-help').hidden=!show;
+   if(show)b.textContent='✨ Estimer les apports de « '+(text.length>40?text.slice(0,40)+'…':text)+' »';
+  }
   function message(t,err=false){if(!valid())return;$('message').textContent=t;$('message').classList.toggle('pd-error',err);}
   function lock(b){busy=b;if(!valid())return;el.querySelectorAll('button,input,textarea,select').forEach(x=>x.disabled=b||!loaded);if(!energyGoalAvailable)el.querySelectorAll('#pn-energy-settings input,#pn-energy-settings select,#pn-energy-settings button').forEach(x=>x.disabled=true);if(!referenceAvailable)el.querySelectorAll('#pn-reference-settings input,#pn-reference-settings select,#pn-reference-settings button').forEach(x=>x.disabled=true);onBusy(b);}
   function render(){
@@ -269,7 +281,7 @@
    renderEnergy();
    const water=totals.water;
    $('totals').innerHTML=`<div class="pn-metric pn-water"><small>Eau bue</small><strong>${water.total===null?'—':fmt(water.total)+' mL'}</strong><span>${water.count}/${rows.length} renseignés${water.estimated?' · '+water.estimated+' est.':''}</span></div>`;
-   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${photoStatus(r.analysis)}</p>`:''}<div class="pn-actions">${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>${r.notes?.trim().length>=2?`<button type="button" class="pd-secondary" data-action="analyze-note" data-id="${r.id}">Analyser photo + note (OpenAI)</button>`:''}`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
+   $('list').innerHTML=rows.length?rows.map(r=>`<article class="pn-meal"><div><strong>${esc(r.name)}</strong><small>${esc(r.type)} · ${esc(sourceLabel[r.source])}</small></div><p>${Object.entries(N.FIELDS).filter(([k])=>r[k]!==null).map(([k,[label,unit]])=>esc(label)+' '+fmt(r[k])+' '+unit).join(' · ')||'Apports non renseignés'}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}${r.analysis?`<p class="pd-help">${photoStatus(r.analysis)}</p>`:''}<div class="pn-actions">${!readOnly&&store.estimateText&&!r.hasPhoto&&N.CHART_KEYS.every(k=>r[k]===null)&&rowText(r).length>=2?`<button type="button" class="pd-secondary" data-action="estimate-text" data-id="${r.id}">Estimer les apports</button>`:''}${r.hasPhoto?`<button type="button" class="pd-secondary" data-action="photo" data-id="${r.id}">Voir la photo</button>`:''}${!readOnly&&store.canRetry&&optedIn&&r.hasPhoto&&!['queued','ready'].includes(r.analysis?.state)&&N.CHART_KEYS.some(k=>r[k]===null)?`<button type="button" class="pd-secondary" data-action="analyze" data-id="${r.id}">Analyser la photo</button>${r.notes?.trim().length>=2?`<button type="button" class="pd-secondary" data-action="analyze-note" data-id="${r.id}">Analyser photo + note (OpenAI)</button>`:''}`:''}${readOnly?'':`<button type="button" class="pd-secondary" data-action="edit" data-id="${r.id}">Modifier</button><button type="button" class="pd-secondary" data-action="delete" data-id="${r.id}">Supprimer</button>`}</div><div class="pn-view" data-img="${r.id}" hidden></div></article>`).join(''):'<p class="pd-help">Aucun repas déclaré pour cette journée.</p>';
   }
   function renderEnergy(){
    const summary=N.energySummary(rows),zone=readOnly?null:N.energyZone(summary,energyGoal);
@@ -332,7 +344,7 @@
    for(const k of Object.keys(N.FIELDS))$(k).value=row?.[k]??'';
    if($('text-estimate')){$('text-estimate').open=false;$('text-description').value=(title||row?.notes||'').replace(/[\x00-\x1f\x7f]+/g,' ').slice(0,160);$('text-result').textContent='';}
    $('camera-file').value='';$('gallery-file').value='';showPhoto(null);$('photo-state').textContent=row?.hasPhoto?'Photo existante conservée.':'';$('remove-photo').hidden=!row?.hasPhoto;
-   showShareNote();
+   showShareNote();refreshSuggest();
    if(!quickType)$('type').focus();
    return true;
   }
@@ -366,10 +378,10 @@
    finally{if(valid())lock(false);}
   });
   $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);showShareNote();$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
-  $('text-submit')?.addEventListener('click',async()=>{
+  async function runTextEstimate(description,out,focusEl){
    if(!valid()||busy||!loaded)return;
-   const field=$('text-description'),msg=$('text-result'),description=field.value.trim();
-   if(description.length<2||description.length>160){msg.textContent='Décris l’aliment et, si possible, la portion.';field.focus();return;}
+   const msg={set textContent(t){out(t);}};
+   if(description.length<2||description.length>160){msg.textContent='Décris l’aliment et, si possible, la portion.';focusEl?.focus();return;}
    const draft=Object.fromEntries(N.CHART_KEYS.map(k=>[k,$(k).value]));
    if(N.CHART_KEYS.every(k=>draft[k]!=='')){msg.textContent='Tous les apports sont déjà renseignés.';return;}
    lock(true);msg.textContent='Estimation en cours…';
@@ -386,8 +398,11 @@
     const standard=result.detail==='standard_portion'&&Number.isFinite(result.portionGrams)&&result.portionGrams>=1&&result.portionGrams<=2000;
     msg.textContent=standard?'Portion supposée : '+fmt(result.portionGrams)+' g. Vérifie les valeurs, puis enregistre le repas.':'Estimation proposée. Vérifie les valeurs, puis enregistre le repas.';
    }catch(_){if(valid())msg.textContent='Estimation indisponible. Tu peux toujours saisir les apports à la main.';}
-   finally{if(valid())lock(false);}
-  });
+   finally{if(valid()){lock(false);refreshSuggest();}}
+  }
+  $('text-submit')?.addEventListener('click',()=>runTextEstimate($('text-description').value.trim(),t=>{$('text-result').textContent=t;},$('text-description')));
+  $('name-estimate')?.addEventListener('click',()=>runTextEstimate(editorText(),t=>message(t),null));
+  for(const key of ['name','notes',...N.CHART_KEYS])$(key).addEventListener('input',refreshSuggest);
   $('save').addEventListener('click',async()=>{
    if(!valid()||busy||!loaded)return;
    let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
@@ -404,6 +419,24 @@
     lock(true);
     try{const saved=await store.analyzeExisting(date,row.id,{shareNote});if(!valid())return;rows=rows.map(r=>r.id===row.id?saved:r);render();message('Photo enregistrée · analyse en cours.');void onChange();}
     catch(err){message(err?.message||'Analyse indisponible.',true);}finally{if(valid())lock(false);}
+    return;
+   }
+   if(btn.dataset.action==='estimate-text'){
+    const description=rowText(row);lock(true);message('Estimation en cours…');
+    try{
+     const result=await store.estimateText(description);if(!valid())return;
+     if(result?.state==='limited'){message('Limite quotidienne d’analyses atteinte.',true);return;}
+     if(result?.state==='uncertain'){message(result.detail==='portion_needed'?'Précise la portion dans le nom ou la note, puis réessaie.':'Aliment non reconnu. Précise le nom.',true);return;}
+     if(result?.state!=='ready')throw Error('analyse');
+     const draft=Object.fromEntries(N.CHART_KEYS.map(k=>[k,row[k]===null?'':row[k]]));
+     const proposed=N.textSuggestion(draft,result.estimate);
+     if(!Object.keys(proposed).length){message('Aucun apport à proposer.',true);return;}
+     const saved=await store.save({...row,...proposed,source:'estimate'},undefined);if(!valid())return;
+     rows=rows.map(r=>r.id===row.id?saved:r);render();
+     const standard=result.detail==='standard_portion'&&Number.isFinite(result.portionGrams)&&result.portionGrams>=1&&result.portionGrams<=2000;
+     message((standard?'Portion supposée : '+fmt(result.portionGrams)+' g. ':'')+'Estimation enregistrée pour « '+description+' ». Modifiable à tout moment.');void onChange();
+    }catch(_){if(valid())message('Estimation indisponible. Tu peux saisir les apports à la main.',true);}
+    finally{if(valid())lock(false);}
     return;
    }
    if(btn.dataset.action==='edit'){open(row);return;}

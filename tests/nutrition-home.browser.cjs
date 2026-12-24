@@ -515,6 +515,37 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await cappuccino.getByText(/Glucides 6 g/).waitFor();
  assert.equal(await cappuccino.count(),1);
  assert.notEqual(await page.locator('#pn-chart').innerText(),chartBeforeText);
+ // Saisie manuelle : une touche pour estimer, sans ouvrir « Estimer sans photo » ni retaper le nom.
+ await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).click();
+ await page.locator('#pn-type').selectOption('Collation');
+ await page.getByText('Ajouter un nom (facultatif)',{exact:true}).click();
+ assert.equal(await page.locator('#pn-name-estimate').isVisible(),false);
+ await page.locator('#pn-name').fill('1 Ferrero Rocher');
+ await page.locator('#pn-name-estimate').waitFor({state:'visible'});
+ assert.match(await page.locator('#pn-name-estimate').innerText(),/1 Ferrero Rocher/);
+ await page.locator('#pn-name-estimate').click();
+ await page.locator('#pn-message').getByText('Estimation proposée. Vérifie les valeurs, puis enregistre le repas.',{exact:true}).waitFor();
+ assert.equal(textCalls.length,2);
+ assert.equal(textCalls[1].body.description,'1 Ferrero Rocher');
+ assert.equal(await page.locator('#pn-carbs').inputValue(),'5.8');
+ assert.equal(await page.locator('#pn-name-estimate').isVisible(),false);
+ await page.getByRole('button',{name:'Enregistrer le repas',exact:true}).click();
+ const ferrero=page.locator('#pn-list .pn-meal').filter({has:page.locator('strong').getByText('1 Ferrero Rocher',{exact:true})});
+ await ferrero.getByText(/Glucides 5,8 g/).waitFor();
+ // Repas déjà saisi sans apports : bouton d'estimation directement sur la ligne.
+ await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).click();
+ await page.locator('#pn-type').selectOption('Collation');
+ await page.getByText('Ajouter un nom (facultatif)',{exact:true}).click();
+ await page.locator('#pn-name').fill('Noisettes');
+ await page.getByRole('button',{name:'Enregistrer le repas',exact:true}).click();
+ const noisettes=page.locator('#pn-list .pn-meal').filter({has:page.locator('strong').getByText('Noisettes',{exact:true})});
+ await noisettes.getByText('Apports non renseignés',{exact:true}).waitFor();
+ assert.equal(await ferrero.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
+ await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).click();
+ await noisettes.getByText(/Glucides 5,8 g/).waitFor();
+ assert.equal(textCalls.length,3);
+ assert.equal(textCalls[2].body.description,'Noisettes');
+ assert.equal(await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
  await page.reload();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await cappuccino.getByText(/Glucides 6 g/).waitFor();
