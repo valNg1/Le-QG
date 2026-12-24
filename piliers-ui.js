@@ -54,15 +54,21 @@
   const requestNutrition=nutritionApi==='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze'?async input=>{
    const user=window.firebase.auth().currentUser;
    if(!valid()||user?.uid!==uid)throw Error('Session terminée.');
-   const token=await user.getIdToken();
-   if(!valid())throw Error('Session terminée.');
-   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),55000);
-   try{
+   const controller=new AbortController();
+   let timeout;
+   const deadline=new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(Error('analysis_timeout'));},45000);});
+   const request=async()=>{
+    let token;
+    try{token=await user.getIdToken();}catch(_){throw Error('authentication_required');}
+    if(!valid()||!token)throw Error('authentication_required');
+    if(controller.signal.aborted)throw Error('analysis_timeout');
     const r=await fetch(nutritionApi,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),redirect:'error',signal:controller.signal});
     if(r.status===429)return {state:'limited',revision:input.revision};
-    if(!r.ok)throw Error('Analyse indisponible.');
+    if(r.status===401||r.status===403)throw Error('authentication_required');
+    if(!r.ok)throw Error('analysis_unavailable');
     return r.json();
-   }finally{clearTimeout(timeout);}
+   };
+   try{return await Promise.race([request(),deadline]);}finally{clearTimeout(timeout);}
   }:undefined;
   const nutritionEnabled=el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
   const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:nutritionEnabled,analyzePhoto:requestNutrition,

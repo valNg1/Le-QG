@@ -34,6 +34,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  let allowResult;
  const resultGate=new Promise(resolve=>{allowResult=resolve;});
  const apiCalls=[], textCalls=[];
+ let allowText;const textGate=new Promise(resolve=>{allowText=resolve;});
  await page.route('**/*',async route=>{
   const request=route.request(),url=request.url();
   if(url.startsWith(origin))return route.continue();
@@ -43,6 +44,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const body=request.postDataJSON();
   if(body.mode==='text'){
    textCalls.push({body,authorization:request.headers().authorization});
+   if(textCalls.length===2)await textGate;
+   if(textCalls.length===3)return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
    return route.fulfill({status:200,headers,json:{state:'ready',estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}}});
   }
   apiCalls.push({body,authorization:request.headers().authorization});
@@ -536,7 +539,24 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('#pn-name').fill('1 Ferrero Rocher');
  await page.locator('#pn-name-estimate').waitFor({state:'visible'});
  assert.match(await page.locator('#pn-name-estimate').innerText(),/1 Ferrero Rocher/);
+ // Une récupération du jeton Firebase qui ne rend jamais la main doit libérer le bouton.
+ await page.evaluate(()=>{
+  const user=window.firebase.auth().currentUser;
+  window.goodGetToken=user.getIdToken;
+  window.goodTimer=window.setTimeout;
+  user.getIdToken=()=>new Promise(()=>{});
+  window.setTimeout=(f,ms,...a)=>window.goodTimer(f,ms===45000?100:ms,...a);
+ });
  await page.locator('#pn-name-estimate').click();
+ await page.locator('#pn-name-estimate-result').getByText('Le service n’a pas répondu à temps. Réessaie ou saisis les apports à la main.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pn-name-estimate').isDisabled(),false);
+ assert.equal(textCalls.length,1);
+ await page.evaluate(()=>{window.firebase.auth().currentUser.getIdToken=window.goodGetToken;window.setTimeout=window.goodTimer;});
+ await page.locator('#pn-name-estimate').click();
+ await page.locator('#pn-name-estimate-result').getByText('Estimation en cours…',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pn-name-estimate').isDisabled(),true);
+ allowText();
+ await page.locator('#pn-name-estimate-result').getByText('Estimation proposée. Vérifie les valeurs, puis enregistre le repas.',{exact:true}).waitFor();
  await page.locator('#pn-message').getByText('Estimation proposée. Vérifie les valeurs, puis enregistre le repas.',{exact:true}).waitFor();
  assert.equal(textCalls.length,2);
  assert.equal(textCalls[1].body.description,'1 Ferrero Rocher');
@@ -555,9 +575,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await noisettes.getByText('Apports non renseignés',{exact:true}).waitFor();
  assert.equal(await ferrero.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
  await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).click();
+ await noisettes.getByText('Estimation indisponible. Tu peux toujours saisir les apports à la main.',{exact:true}).waitFor();
+ await noisettes.getByText('Apports non renseignés',{exact:true}).waitFor();
+ await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).click();
  await noisettes.getByText(/Glucides 5,8 g/).waitFor();
- assert.equal(textCalls.length,3);
+ assert.equal(textCalls.length,4);
  assert.equal(textCalls[2].body.description,'Noisettes');
+ assert.equal(textCalls[3].body.description,'Noisettes');
  assert.equal(await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
  await page.reload();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();

@@ -1,0 +1,5 @@
+# Estimation sans photo — réponse et attente visibles
+Incident signalé : le bouton d'estimation ne semble pas répondre.
+Contrôle production : appel authentifié avec un compte temporaire et un aliment fictif, résultat HTTP 200 en 2,5 s ; compte supprimé. Aucune donnée utilisateur utilisée. Pas d'erreur serveur observée à ce moment.
+Défauts reproductibles dans l'interface : l'état du raccourci texte était uniquement en bas de l'éditeur et celui du repas dans le journal uniquement sous la liste. Une lecture du jeton Firebase pouvait rester en attente avant que le délai réseau ne commence. Le correctif affiche l'attente, la réussite et l'erreur près du contrôle, couvre le jeton et le réseau par une échéance globale de 45 s, permet la reprise après erreur et conserve le brouillon ou le repas. Les quotas, le consentement, le calcul et le serveur ne changent pas.
+Tests navigateur : délai de récupération du jeton simulé, reprise sans doublon, résultat différé et erreur 503/reprise dans le journal. Cause exacte de l'incident du téléphone non confirmée.
