@@ -1,0 +1,5 @@
+# Le Général · POC phases Sleep (jetable)
+Test uniquement local, indépendant du compagnon de production et du POC Google.
+Aucun serveur, Internet, compte, stockage des résultats, télémétrie ou lecture des sons.
+Après consentement via le bouton, utilise le fournisseur public documenté sur https://sleep.urbandroid.org/docs/devs/content_provider_api.html avec la permission `com.urbandroid.sleep.READ`. Lit uniquement le dernier enregistrement terminé des 48 dernières heures et les champs événementiels associés. Les catégories non nécessaires sont ignorées et jamais affichées. Affiche un diagnostic de types/tailles, et uniquement les phases reconnues ; n'invente pas les durées quand le format local n'est pas documenté. N1/N2 ne sont pas distingués.
+Le format JSON pris en charge est celui des événements à libellés et horodatages documenté pour SleepCloud ; la compatibilité effective du fournisseur local reste à vérifier sur appareil. Aucun changement de score, de données Firebase ou de production.

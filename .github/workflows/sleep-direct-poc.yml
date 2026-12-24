@@ -1,0 +1,47 @@
+name: Test local des phases Sleep
+on:
+  push:
+    branches: [experiment/sleep-direct-poc-v0.1]
+    paths:
+      - "experiments/sleep-direct-poc/**"
+      - ".github/workflows/sleep-direct-poc.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/experiment/sleep-direct-poc-v0.1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Compiler le POC isolé
+        working-directory: experiments/sleep-direct-poc
+        run: gradle --no-daemon assembleDebug
+      - name: Vérifier les permissions APK et préparer le téléchargement
+        run: |
+          cp experiments/sleep-direct-poc/app/build/outputs/apk/debug/app-debug.apk LeGeneral-Test-Phases-Sleep.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions LeGeneral-Test-Phases-Sleep.apk | tee permissions.txt
+          ! grep -E "android.permission.(INTERNET|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION)" permissions.txt
+          grep -q "com.urbandroid.sleep.READ" permissions.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify LeGeneral-Test-Phases-Sleep.apk
+          zip LeGeneral-Test-Phases-Sleep.zip LeGeneral-Test-Phases-Sleep.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: le-general-test-phases-sleep
+          path: |
+            LeGeneral-Test-Phases-Sleep.apk
+            LeGeneral-Test-Phases-Sleep.zip
+            permissions.txt
+      - name: Publier strictement le POC (préversion)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create sleep-direct-poc-v0.1 LeGeneral-Test-Phases-Sleep.apk LeGeneral-Test-Phases-Sleep.zip --prerelease --title "Test local des phases Sleep v0.1" --notes "POC isolé, sans Internet ni modification du compagnon. Commit ${{ github.sha }}." --target "${{ github.sha }}"
