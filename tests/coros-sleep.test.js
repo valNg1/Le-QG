@@ -18,3 +18,40 @@ test('only independently stored COROS record takes precedence, with manual sleep
  assert.equal(C.preferred(null,hc),hc);
  assert.equal(P.useImportedSleep({night:400,nap:12,target:420},coros).night,400);
 });
+test('COROS timestamped stages use civil offsets across midnight, keeping gaps and excluding naps',()=>{
+ const record=C.parseOverview('Sleep Overview\n2026-10-15\nMain Sleep (asleep): 7h 30min\nMain Sleep Window: 2026-10-14 23:30 - 2026-10-15 07:30','2026-10-15');
+ const stages='Sleep Stages\n2026-10-15\nMain Sleep\n| Start Time | End Time | Duration | Stage |\n| --- | --- | --- | --- |\n| 2026-10-14 23:30:00 | 2026-10-15 00:00:00 | 30 min | light |\n| 2026-10-15 00:05:00 | 2026-10-15 01:00:00 | 55 min | deep |\n| 2026-10-15 01:00:00 | 2026-10-15 01:05:00 | 5 min | awake |\n2026-10-15 01:05:00 - 2026-10-15 02:00:00 | 55 min | rem\nNaps\n| 2026-10-15 14:00:00 | 2026-10-15 14:10:00 | 10 min | light |';
+ assert.deepEqual(C.parseStages(stages,record),[
+  {stage:'light',startOffsetSeconds:0,endOffsetSeconds:1800},
+  {stage:'deep',startOffsetSeconds:2100,endOffsetSeconds:5400},
+  {stage:'awake',startOffsetSeconds:5400,endOffsetSeconds:5700},
+  {stage:'rem',startOffsetSeconds:5700,endOffsetSeconds:9000}
+ ]);
+});
+test('COROS stages can be structured with explicit local timestamps, mapping unclear to unknown',()=>{
+ const record=C.parseOverview(sample,'2026-10-15');
+ const timeline=C.parseStages({stages:[
+  {startTime:'2026-10-15 00:28:00',endTime:'2026-10-15 00:30:00',stage:'unclear'},
+  {startTime:'2026-10-15 00:30:00',endTime:'2026-10-15 01:30:00',stage:'deep'},
+ ]},record);
+ assert.deepEqual(timeline,[{stage:'unknown',startOffsetSeconds:0,endOffsetSeconds:120},{stage:'deep',startOffsetSeconds:120,endOffsetSeconds:3720}]);
+ assert.deepEqual(C.clean({...record,timeline},record.date).timeline,timeline);
+});
+test('unsupported, manual, overlapping or clipped stage intervals never become fictitious data',()=>{
+ const record=C.parseOverview(sample,'2026-10-15');
+ const stage={startTime:'2026-10-15 00:28:00',endTime:'2026-10-15 01:30:00',stage:'deep'};
+ assert.equal(C.parseStages({stages:[stage,{...stage,stage:'light'}]},record),null);
+ assert.equal(C.parseStages({stages:[{...stage,startTime:'2026-10-15 00:27:00'}]},record),null);
+ assert.equal(C.parseStages({stages:[{...stage,stage:'unrecognised'}]},record),null);
+ assert.equal(C.parseStages({stages:[{...stage,manual:true}]},record),null);
+ assert.equal(C.parseStages({stages:[{...stage,startTime:'2026-10-15T00:28:00Z'}]},record),null);
+ assert.equal(C.parseStages('Sleep Stages\n2026-10-15\nMain Sleep\n00:28-01:30 (deep)',record),null);
+ assert.equal(C.parseStages({stages:[stage]}, {...record,startLocal:undefined}),null);
+ assert.equal(C.clean({...record,timeline:[{stage:'rem',startOffsetSeconds:0,endOffsetSeconds:999999}]},record.date).timeline,undefined);
+ assert.equal(C.clean({...record,timeline:[{stage:'rem',startOffsetSeconds:0,endOffsetSeconds:60},{stage:'light',startOffsetSeconds:59,endOffsetSeconds:120}]},record.date).timeline,undefined);
+});
+test('explicit nap sections are not mixed with overnight stage intervals',()=>{
+ const record=C.parseOverview(sample,'2026-10-15');
+ const text='Sleep Stages\n2026-10-15\nMain Sleep\n2026-10-15 00:28 - 2026-10-15 01:00 | 32 min | deep\nNaps\n2026-10-15 03:00 - 2026-10-15 03:20 | 20 min | rem';
+ assert.deepEqual(C.parseStages(text,record),[{stage:'deep',startOffsetSeconds:0,endOffsetSeconds:1920}]);
+});

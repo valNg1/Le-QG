@@ -77,4 +77,43 @@ class SleepSyncTest {
             StageWindow(start, start.plusSeconds(7200), "deep"), StageWindow(start.plusSeconds(7200), end, "light"))))
         assertEquals(emptyMap<String, Long>(), SleepSync.stageMinutes(start, end, listOf(StageWindow(start, end, "light"),StageWindow(start,end,"deep"))))
     }
+    @Test fun timelineUsesMeasuredOffsetsAndPreservesGapsInChronologicalOrder() {
+        val start = time("2026-12-24T23:00:00Z")
+        val end = start.plusSeconds(8 * 3600)
+        val windows = listOf(StageWindow(start.plusSeconds(7200), start.plusSeconds(9000), "rem"),
+            StageWindow(start, start.plusSeconds(3600), "deep"),
+            StageWindow(start.plusSeconds(9000), start.plusSeconds(9600), "awake"),
+            StageWindow(start.plusSeconds(9600), start.plusSeconds(9700), "unknown"))
+        val timeline = SleepSync.timeline(start, end, windows)
+        assertEquals(listOf(StageSegment("deep",0,3600), StageSegment("rem",7200,9000),
+            StageSegment("awake",9000,9600), StageSegment("unknown",9600,9700)), timeline)
+        val night = SleepSync.latest(listOf(SleepWindow(start, end, 450, timeline=timeline, origin="sleep-as-android")),
+            end.plusSeconds(60), zone)!!
+        val fields = JSONObject(SleepSync.commitBody("p", "uid", night, 480)).getJSONArray("writes")
+            .getJSONObject(0).getJSONObject("update").getJSONObject("fields")
+        val values = fields.getJSONObject("timeline").getJSONObject("arrayValue").getJSONArray("values")
+        assertEquals(4, values.length())
+        val rem = values.getJSONObject(1).getJSONObject("mapValue").getJSONObject("fields")
+        assertEquals("rem", rem.getJSONObject("stage").getString("stringValue"))
+        assertEquals("7200", rem.getJSONObject("startOffsetSeconds").getString("integerValue"))
+        assertEquals("9000", rem.getJSONObject("endOffsetSeconds").getString("integerValue"))
+        assertEquals("sleep-as-android", fields.getJSONObject("origin").getString("stringValue"))
+        assertEquals("450", fields.getJSONObject("night").getString("integerValue"))
+    }
+
+    @Test fun invalidTimelineMustNeverBeSentAndUnknownDoesNotCountAsMeasuredSleep() {
+        val start = time("2026-12-24T23:00:00Z")
+        val end = start.plusSeconds(6000)
+        assertTrue(SleepSync.timeline(start,end,listOf(StageWindow(start,start.plusSeconds(3000),"light"),StageWindow(start.plusSeconds(2000),end,"rem"))).isEmpty())
+        assertTrue(SleepSync.timeline(start,end,listOf(StageWindow(start.minusSeconds(1),end,"light"))).isEmpty())
+        assertTrue(SleepSync.timeline(start,end,listOf(StageWindow(start,end,"made-up"))).isEmpty())
+        val invalid = ImportedNight("2026-12-25", 100,start=start,end=end,timeline=listOf(StageSegment("rem",0,7000)))
+        val google = invalid.copy(source="google-sleep",timeline=listOf(StageSegment("rem",0,6000)), origin="sleep-as-android")
+        val fields = { n: ImportedNight -> JSONObject(SleepSync.commitBody("p","uid",n,null)).getJSONArray("writes").getJSONObject(0).getJSONObject("update").getJSONObject("fields") }
+        assertFalse(fields(invalid).has("timeline"))
+        assertFalse(fields(google).has("timeline"))
+        assertFalse(fields(google).has("origin"))
+        assertEquals(emptyMap<String,Long>(), SleepSync.stageMinutes(start,end,listOf(StageWindow(start,end,"unknown"))))
+    }
+
 }

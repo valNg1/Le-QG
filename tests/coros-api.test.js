@@ -29,7 +29,7 @@ test('endpoint rejects strangers, arbitrary tools, and invalid day before callin
 });
 test('full mocked OAuth/PKCE lifecycle: owner only, approved sleep tool, revocation',async()=>{
  const {production}=require('../api/coros-sleep');
- const fake=new Map(),calls=[];
+ const fake=new Map(),calls=[];let failStages=false,stageCalls=0;
  const json=(x,extra={})=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json',...extra}});
  const config={COROS_LIVE_ENABLED:'1',COROS_SESSION_KEY:secret,NUTRITION_FIREBASE_WEB_API_KEY:'fake',UPSTASH_REDIS_REST_TOKEN:'fake',UPSTASH_REDIS_REST_URL:'https://test.upstash.io/'};
  const fetcher=async(url,opt)=>{
@@ -52,8 +52,11 @@ test('full mocked OAuth/PKCE lifecycle: owner only, approved sleep tool, revocat
    if(v.method==='initialize')return json({jsonrpc:'2.0',id:v.id,result:{protocolVersion:'2025-03-26'}},{'Mcp-Session-Id':'test-session'});
    assert.equal(opt.headers['Mcp-Session-Id'],'test-session');
    if(v.method==='notifications/initialized')return new Response(null,{status:202});
-   assert.deepEqual(v.params,{name:'querySleepOverview',arguments:{startDate:'20261015',endDate:'20261015'}});
-   return json({jsonrpc:'2.0',id:v.id,result:{content:[{type:'text',text:'Sleep Overview\n2026-10-15\nMain Sleep (asleep): 7h 30min\nREM Ratio: 26%'}]}});
+   assert.deepEqual(v.params.arguments,{startDate:'20261015',endDate:'20261015'});
+   if(v.params.name==='querySleepOverview')return json({jsonrpc:'2.0',id:v.id,result:{content:[{type:'text',text:'Sleep Overview\n2026-10-15\nMain Sleep (asleep): 7h 30min\nREM Ratio: 26%\nMain Sleep Window: 2026-10-14 23:30 - 2026-10-15 07:30'}]}});
+   assert.equal(v.params.name,'querySleepStages');stageCalls++;
+   if(failStages)return new Response('unavailable',{status:503});
+   return json({jsonrpc:'2.0',id:v.id,result:{structuredContent:{stages:[{startTime:'2026-10-14 23:30',endTime:'2026-10-15 00:30',stage:'light'}]}}});
   }
   throw Error('unexpected request');
  };
@@ -66,6 +69,12 @@ test('full mocked OAuth/PKCE lifecycle: owner only, approved sleep tool, revocat
  r=await req('a',{action:'finish',state,code:'test-code'});assert.equal(r.code,200);assert.deepEqual(r.body,{connected:true});assert.ok(![...fake.values()].join(' ').includes('access-test'));
  r=await req('b',{action:'sync',date:'2026-10-15'});assert.equal(r.code,409);
  r=await req('a',{action:'sync',date:'2026-10-15'});assert.equal(r.code,200);assert.equal(r.body.sleep.night,450);assert.equal(r.body.sleep.remRatio,26);
+ assert.deepEqual(r.body.sleep.timeline,[{stage:'light',startOffsetSeconds:0,endOffsetSeconds:3600}]);assert.equal(stageCalls,1);
+ // The fake store has no TTL; expire only the sync rate key as the server would.
+ for(const k of fake.keys())if(k.endsWith(':sync-rate'))fake.delete(k);
+ failStages=true;
+ r=await req('a',{action:'sync',date:'2026-10-15'});assert.equal(r.code,200);
+ assert.equal(r.body.sleep.night,450);assert.equal(r.body.sleep.remRatio,26);assert.equal(r.body.sleep.timeline,undefined);assert.equal(stageCalls,2);
  r=await req('a',{action:'disconnect'});assert.equal(r.code,200);assert.deepEqual(r.body,{connected:false,revoked:true});
  assert.equal((await req('a',{action:'status'})).body.connected,false);
  assert.equal(calls.filter(p=>p==='/oauth2/token').length,1);

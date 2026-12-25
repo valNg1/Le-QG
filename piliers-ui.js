@@ -1,18 +1,16 @@
 /* Le Général : cockpit des habitudes privées. */
-(function(root,P,N,U,H,C){
+(function(root,P,N,U,H,C,S){
  'use strict';
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
- const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings';
+ const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings',applePrefix='piliers-apple-';
  const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
  const gramNumbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
  const fmt=v=>Number.isFinite(v)?numbers.format(v):'—';
  const grams=v=>Number.isFinite(v)?gramNumbers.format(v):'—';
  const scoreLine=s=>s.points===null?states[s.status]:fmt(s.points)+' / 25 · '+(s.provisional||s.status==='partial'?'Provisoire':states[s.status]);
  const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
- const durationText=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0');
  const validMinutes=v=>Number.isInteger(v)&&v>=0&&v<=1440;
- const validTime=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
  const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
  const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
  function monday(d){const t=new Date(d+'T12:00:00');t.setDate(t.getDate()-(t.getDay()+6)%7);return H.dateKey(t);}
@@ -46,7 +44,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
-  let previousScores=null;
+  let previousScores=null,appleImports={},appleUnavailable=false,unwatchApple=null,qualityPeriod=7,qualitySelection=null,sourcesOpen=false;
   let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false;
   let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
@@ -71,7 +69,9 @@
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};
-  const effectiveImport=day=>C.preferred(corosImports[day],imports[day]);
+  const effectiveImport=day=>S.scoringImport(corosImports[day],imports[day],appleImports[day]);
+  const availableSources=day=>[corosImports[day],imports[day],appleImports[day]].filter(Boolean);
+  const displayImport=day=>availableSources(day).find(x=>x.source===qualitySelection)||effectiveImport(day);
   function scoredRow(day){
    const row=rows[day]||{}, imp=effectiveImport(day), manual=row.sleep||{};
    const sleep=P.useImportedSleep(manual,imp,day===date?settings.target:undefined);
@@ -126,7 +126,7 @@
      if(!valid()||settingsDoc.data()?.enabled!==true||current.exists&&current.data()?.deleted===true&&!deleted)return false;
      const old=C.clean(current.data(),day);
      if(old&&old.night===clean.night&&old.startLocal===clean.startLocal&&old.endLocal===clean.endLocal){
-      for(const k of ['deepRatio','lightRatio','remRatio','awake','nap','corosScore','target'])if(clean[k]===undefined&&old[k]!==undefined)clean[k]=old[k];
+      for(const k of ['deepRatio','lightRatio','remRatio','awake','nap','corosScore','target','timeline'])if(clean[k]===undefined&&old[k]!==undefined)clean[k]=old[k];
      }
      tx.set(ref,C.clean(clean,day));return true;
     });
@@ -183,33 +183,26 @@
    if(corosConnected&&valid())void syncCoros(false);
   }
   function sleepSource(){
-   const data=effectiveImport(selected),manual=rows[selected]?.sleep;
-   if(!data){
-    if(selected!==date)return '<p>Aucune nuit importée pour cette date.</p>';
-    const android=/Android/i.test(navigator.userAgent);
-    return `<h3>Santé Connect sur Android</h3><p>${sleepUnavailable?'L’affichage de l’import est indisponible. ':' '}Dans l’appli Android Le Général, active une seule fois la synchronisation automatique et autorise Santé Connect en arrière-plan. La nuit remonte dès qu’elle est disponible. « Synchroniser ma nuit » reste accessible en secours, ainsi que la détection Google sans montre. Les pas ne sont pas nécessaires.</p>
-    <div class="lg-sleep-actions">${android?`<a href="${intent}">Ouvrir l’appli Android</a>`:''}<a href="${apk}">${android?'Installer ou mettre à jour':'Télécharger pour Android'}</a><button type="button" data-lg-manual-night>Saisir à la main</button></div>`;
-   }
-   if(data.source==='coros'){
-    const ratios=[['lightRatio','Sommeil léger (N1/N2 regroupés)'],['deepRatio','Sommeil profond (N3)'],['remRatio','Sommeil paradoxal (REM)']].filter(([k])=>Number.isInteger(data[k])).map(([k,label])=>'<li>'+label+' : '+fmt(data[k])+' %</li>').join('');
-    const timings=data.startLocal&&data.endLocal?'<p>Horaires COROS : '+esc(data.startLocal.slice(-5))+' → '+esc(data.endLocal.slice(-5))+'</p>':'';
-    const note=typeof manual?.night==='number'?'<p>Saisie manuelle prioritaire.</p>':'';
-    const extra=(Number.isInteger(data.corosScore)?'<p>Score COROS : '+fmt(data.corosScore)+' / 100 (distinct du score Le Général).</p>':'')+(validMinutes(data.awake)?'<p>Éveils : '+durationText(data.awake)+'</p>':'')+(validMinutes(data.nap)?'<p>Siestes COROS : '+durationText(data.nap)+(validMinutes(manual?.nap)?' · saisie manuelle prioritaire':'')+'</p>':'');
-    return '<p>'+durationText(data.night)+' · COROS</p>'+timings+(ratios?'<ul class="lg-sleep-phases">'+ratios+'</ul>':'<p>Phases non disponibles.</p>')+extra+note+(imports[selected]?'<p>Autre import Android conservé.</p>':'')+'<button type="button" data-lg-sleep-delete>Supprimer l’import COROS</button>';
-   }
-   const duration=durationText(data.night), direct=data.source==='google-sleep', source=direct?'Google Sleep (estimation)':'Santé Connect';
-   const note=typeof manual?.night==='number'?' <p>Saisie manuelle prioritaire.</p>':'';
-   const formatTime=value=>new Date(value).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-   const hasTimes=validTime(data.start)&&validTime(data.end)&&Date.parse(data.end)>Date.parse(data.start);
-   const elapsed=hasTimes?Math.round((Date.parse(data.end)-Date.parse(data.start))/60000):null;
-   const timing=hasTimes?'<p>'+ (direct?'Horaires estimés':'Horaires enregistrés')+' : '+formatTime(data.start)+' → '+formatTime(data.end)+'</p>':'';
-   const labels={light:'Sommeil léger',deep:'Sommeil profond',rem:'Sommeil paradoxal (REM)',awake:'Éveils'};
-   const phases=direct?'':Object.entries(labels).filter(([key])=>validMinutes(data[key])).map(([key,title])=>'<li>'+title+' : '+durationText(data[key])+(key!=='awake'&&data.night>0?' · '+fmt(100*data[key]/data.night)+' %':'')+'</li>').join('');
-   const efficiency=!direct&&validMinutes(data.awake)&&elapsed>0&&data.night<=elapsed?'<p>Efficacité estimée : '+fmt(100*data.night/elapsed)+' %</p>':'';
-   const past7=days.filter(day=>day<=selected).slice(-7).map(day=>P.dayScore(scoredRow(day)));
-   const regularity=P.sleepRegularity(past7);
-   const trend=regularity.measured>0?'<p>Régularité (7 jours) : '+regularity.met+' nuit(s) à la cible sur '+regularity.measured+' mesurée(s).</p>':'';
-   return '<p>'+duration+' · '+source+'</p>'+(selected===date?'<p>La synchronisation automatique se règle une seule fois dans le compagnon Android.</p>':'')+timing+(phases?'<ul class="lg-sleep-phases">'+phases+'</ul>':'<p>Phases non disponibles.</p>')+efficiency+trend+note+'<button type="button" data-lg-sleep-delete>Supprimer l’import</button>';
+   if(qualitySelection&&!availableSources(selected).some(x=>x.source===qualitySelection))qualitySelection=null;
+   const data=displayImport(selected),manual=rows[selected]?.sleep||{};
+   const regularity=P.sleepRegularity(days.filter(day=>day<=selected).slice(-7).map(day=>P.dayScore(scoredRow(day))));
+   const history=days.filter(day=>day<=selected).slice(-qualityPeriod).map(day=>{
+    const record=qualitySelection?availableSources(day).find(x=>x.source===qualitySelection):effectiveImport(day);
+    const manualNight=rows[day]?.sleep?.night;
+    return {day,record,night:record?.night??(!qualitySelection&&validMinutes(manualNight)?manualNight:null)};
+   });
+   return S.render({record:data,manual,regularity,history,period:qualityPeriod,selected,sources:availableSources(selected),scoreSource:effectiveImport(selected),historySource:qualitySelection?data:null,unavailable:sleepUnavailable||appleUnavailable});
+  }
+  function importActions(){
+   const data=displayImport(selected);
+   return data?'<button type="button" data-lg-sleep-delete>Supprimer l’import'+(data.source==='coros'?' COROS':data.source==='apple-health'?' Apple Santé':'')+'</button>':'';
+  }
+  function sourceControls(){
+   const android=/Android/i.test(navigator.userAgent);
+   return '<details class="sleep-sources" data-lg-sources'+(sourcesOpen?' open':'')+'><summary>Sources connectées</summary>'+
+   (selected===date?'<section><h3>Santé Connect sur Android</h3><p>Sleep as Android et autres applications compatibles. Active la synchronisation automatique dans le compagnon Android ; autorise la lecture du sommeil en arrière-plan. Google Sleep estime les horaires sans montre, sans phases.</p><div class="lg-sleep-actions">'+
+   (android?'<a href="'+intent+'">Ouvrir l’appli Android</a>':'')+'<a href="'+apk+'">'+(android?'Installer ou mettre à jour':'Télécharger pour Android')+'</a><button type="button" data-lg-manual-night>Saisir à la main</button></div><p>Si Sleep n’envoie pas ses phases via Santé Connect : <a href="https://github.com/valNg1/Le-QG/releases/download/sleep-direct-poc-v0.1/LeGeneral-Test-Phases-Sleep.apk">test local d’accès aux phases</a> (ne synchronise rien).</p></section><div data-lg-coros-controls>'+corosControls()+'</div><section><h3>Apple Santé</h3><p>Import via le compagnon iPhone HealthKit. Installation signée et validation sur iPhone nécessaires avant connexion. <a href="https://github.com/valNg1/Le-QG/tree/feature/sleep-quality-dashboard/ios-companion">Compagnon iPhone et notice</a>.</p></section>':'<p>Sources disponibles pour cette date ; aucun import automatique historique déclenché ici.</p>')+
+   '<div data-lg-sleep-import-actions>'+importActions()+'</div></details>';
   }
   function updateSleepView(){
    if(!valid()||loading||failed)return;
@@ -217,6 +210,7 @@
    if(tab!=='sleep')return;
    const node=el.querySelector('[data-lg-sleep-source]'),score=el.querySelector('#lg-detail-score');
    if(node)node.innerHTML=sleepSource();
+   const actions=el.querySelector('[data-lg-sleep-import-actions]');if(actions)actions.innerHTML=importActions();
    const s=P.dayScore(scoredRow(selected)).pillars.sleep;
    if(score)score.textContent=scoreLine(s);
    const progress=el.querySelector('[data-lg-entry-progress]');
@@ -231,10 +225,7 @@
      docs.forEach(doc=>{
       const day=doc.id.slice(sleepPrefix.length), value=doc.data();
       if(doc.id.startsWith(sleepPrefix)&&days.includes(day)&&Number.isInteger(value?.night)&&value.night>=1&&value.night<=1440){
-       const item={night:value.night,target:value.target,source:value.source==='google-sleep'?'google-sleep':'health-connect'};
-       if(validTime(value.start)&&validTime(value.end)&&Date.parse(value.end)>Date.parse(value.start)){item.start=value.start;item.end=value.end;}
-       if(item.source==='health-connect')for(const key of ['awake','light','deep','rem'])if(validMinutes(value[key])&&(key==='awake'||value[key]<=value.night))item[key]=value[key];
-       next[day]=item;
+       const item=S.cleanImport(value,'android');if(item)next[day]=item;
       }
      });
      if(!sleepUnavailable&&JSON.stringify(next)===JSON.stringify(imports))return;
@@ -242,16 +233,25 @@
     },()=>{if(valid()){sleepUnavailable=true;updateSleepView();}});
    }catch(_){sleepUnavailable=true;}
   }
+  function watchApple(){
+   if(unwatchApple||!valid())return;
+   try{unwatchApple=own().orderBy(documentId).startAt(applePrefix+first).endAt(applePrefix+date).onSnapshot(docs=>{
+    if(!valid())return;const next={};
+    docs.forEach(doc=>{const day=doc.id.slice(applePrefix.length);if(!doc.id.startsWith(applePrefix)||!days.includes(day))return;const item=S.cleanImport(doc.data(),'apple');if(item)next[day]=item;});
+    if(!appleUnavailable&&JSON.stringify(next)===JSON.stringify(appleImports))return;
+    appleImports=next;appleUnavailable=false;updateSleepView();
+   },()=>{if(valid()){appleUnavailable=true;updateSleepView();}});}catch(_){appleUnavailable=true;}
+  }
   async function deleteSleepImport(){
-   if(!valid()||saving||loading||failed||!effectiveImport(selected))return;
+   if(!valid()||saving||loading||failed||!displayImport(selected))return;
    if(!confirm('Supprimer cette nuit importée ? Les saisies manuelles restent intactes.'))return;
-   const day=selected,coros=effectiveImport(selected)?.source==='coros';saving=true;
+   const day=selected,source=displayImport(selected)?.source,coros=source==='coros',apple=source==='apple-health';saving=true;
    const button=el.querySelector('[data-lg-sleep-delete]');
    if(button)button.disabled=true;
    try{
-    if(coros)await own().doc(corosPrefix+day).set({date:day,deleted:true});else await own().doc(sleepPrefix+day).delete();
+    if(coros||apple)await own().doc((coros?corosPrefix:applePrefix)+day).set({date:day,deleted:true});else await own().doc(sleepPrefix+day).delete();
     if(!valid())return;
-    if(coros)delete corosImports[day];else delete imports[day];updateSleepView();message('Import supprimé.');
+    if(coros)delete corosImports[day];else if(apple)delete appleImports[day];else delete imports[day];qualitySelection=null;updateSleepView();message('Import supprimé.');
    }catch(_){if(valid()){updateSleepView();message('Suppression impossible. Réessaie.');}}
    finally{saving=false;}
   }
@@ -384,10 +384,11 @@
     tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Routine réalisée : 12,5 points. Séance réalisée : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div><div data-lg-coros-controls>'+corosControls()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
   }
   function render(focus){
    if(!valid())return;
+   const oldSources=el.querySelector('[data-lg-sources]');if(oldSources)sourcesOpen=oldSources.open;
    view?.close();view=null;
    el.innerHTML=`<nav class="lg-tabs" aria-label="Les quatre piliers">${[['home','Accueil'],...P.KEYS.map(k=>[k,titles[k]])].map(([k,label])=>`<button type="button" data-lg-tab="${k}" ${tab===k?'aria-current="page"':''}>${label}</button>`).join('')}</nav><p class="lg-message" role="status">${esc(error)}</p>${tab==='home'?dashboard():detail()}${failed?'<button type="button" data-lg-retry>Réessayer</button>':''}`;
    if(tab==='nutrition'){
@@ -441,7 +442,7 @@
     if(!valid())return;
     rows={};docs.forEach(d=>{const k=d.id.slice(prefix.length);if(days.includes(k))rows[k]=d.data();});
     settings=conf.exists?conf.data():{};
-    watchSleep();
+    watchSleep();watchApple();
     await refreshNutrition(false);
     if(valid()&&!unwatch)unwatch=nutrition.watch(date,queueNutritionRefresh);
    }catch(_){if(valid()){failed=true;error='Les scores ne sont pas disponibles. Le journal des repas reste accessible depuis son onglet.';}}
@@ -462,9 +463,10 @@
   function setSelected(value){
    if(!days.includes(value)||value===selected)return false;
    if(!canLeave())return false;
-   selected=value;dirty=false;error='';render();return true;
+   selected=value;qualitySelection=null;dirty=false;error='';render();return true;
   }
   const inputDay=e=>{
+   if(e.target.hasAttribute('data-lg-quality-source')){qualitySelection=e.target.value;updateSleepView();el.querySelector('[data-lg-quality-source]')?.focus();return;}
    if(e.target.id==='lg-date-select'&&!setSelected(e.target.value))e.target.value=selected;
    if(e.target.hasAttribute('data-lg-metric')&&['global',...P.KEYS].includes(e.target.value)){
     metric=e.target.value;render();el.querySelector('[data-lg-metric]').focus({preventScroll:true});
@@ -473,6 +475,7 @@
   const click=e=>{
    const t=e.target.closest('button');
    if(!t||!valid())return;
+   if(t.hasAttribute('data-lg-sleep-period')){qualityPeriod=Number(t.dataset.lgSleepPeriod)===30?30:7;updateSleepView();el.querySelector('[data-lg-sleep-period="'+qualityPeriod+'"]')?.focus();return;}
    if(t.hasAttribute('data-lg-coros-connect')){if(!hasDraft())void connectCoros();else message('Enregistre ta saisie avant de connecter COROS.');return;}
    if(t.hasAttribute('data-lg-coros-sync')){void syncCoros(true);return;}
    if(t.hasAttribute('data-lg-coros-disconnect')){void disconnectCoros();return;}
@@ -484,7 +487,7 @@
    if(t.dataset.lgTab&&t.dataset.lgTab!==tab){
     if(!canLeave())return;
     const focus=t.dataset.lgFocus;
-    tab=t.dataset.lgTab;selected=date;error='';dirty=false;render(focus);
+    tab=t.dataset.lgTab;selected=date;qualitySelection=null;error='';dirty=false;render(focus);
     if(tab==='home')queueNutritionRefresh();
     const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',target:'[name="target"]',routine:'[name="routine"]',plan:'[name="plan"]',done:'[name="done"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
     const node=jump&&el.querySelector(jump);
@@ -522,7 +525,7 @@
   window.addEventListener('pageshow',queueNutritionRefresh);
   window.addEventListener('focus',queueNutritionRefresh);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();unwatchSleep?.();unwatchCoros?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
-})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic);
+})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic,window.SleepDashboard);
