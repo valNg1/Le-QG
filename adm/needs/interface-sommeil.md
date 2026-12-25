@@ -27,7 +27,7 @@ Une saisie manuelle prévaut sur tout import. Un import supprimé n'est pas recr
 - À confirmer : déploiement de l'API COROS et recette réelle avec un compte COROS.
 
 # US
-## Lire ma nuit et ses phases dans l'onglet Sommeil
+## LEG-0003 — Lire ma nuit et ses phases dans l'onglet Sommeil
 Priorité: haute
 En tant que titulaire, je veux lire ma nuit importée avec ses phases et sa provenance. Commit 31b82c8.
 Critères d'acceptation:
@@ -35,7 +35,7 @@ Critères d'acceptation:
 - phases affichées seulement si la source les fournit
 - saisie manuelle signalée comme prioritaire
 
-## Synchroniser automatiquement mon sommeil depuis Android
+## LEG-0004 — Synchroniser automatiquement mon sommeil depuis Android
 Priorité: haute
 En tant que titulaire, je veux activer une fois la synchronisation et la révoquer quand je le souhaite. Commit 30f0ba2.
 Critères d'acceptation:
@@ -43,7 +43,7 @@ Critères d'acceptation:
 - date du dernier succès confirmé affichée
 - import supprimé non recréé automatiquement
 
-## Importer mon sommeil depuis COROS
+## LEG-0005 — Importer mon sommeil depuis COROS
 Priorité: moyenne
 En tant que titulaire d'une montre COROS, je veux connecter mon compte et importer ma dernière nuit. Commit 2c80167.
 Critères d'acceptation:
