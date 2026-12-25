@@ -212,3 +212,48 @@ body.lg-at-home .member-chip{min-height:44px}
 #lg-cockpit .lg-history-legend{display:flex;flex-wrap:wrap;gap:4px 11px;margin:6px 0 8px;padding:0;list-style:none;color:#dae4e5;font-size:11px}
 #lg-cockpit .lg-history-legend li{display:flex;align-items:center;gap:4px}
 #lg-cockpit .lg-history-legend i{width:7px;height:7px;border-radius:2px;background:var(--lg-accent)}
+
+/* Sleep quality: source-neutral night detail. No fabricated phase timeline. */
+#lg-cockpit .sleep-quality{--light:#93b5ff;--deep:#777be2;--rem:#d59fea;--awake:#f1bc86;--sleeping:#8b9da7;color:#e9edf6}
+#lg-cockpit .sleep-quality section{background:#151c27;border:1px solid #364155;padding:12px;border-radius:14px;margin:9px 0}
+#lg-cockpit .sleep-quality h3{margin:0 0 7px;color:#dce1ff;font-size:16px}
+#lg-cockpit .sleep-quality-header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#lg-cockpit .sleep-source-badge{font-size:10px;background:#29334b;color:#d6dbfa;padding:4px 7px;border-radius:999px;max-width:100%;overflow-wrap:anywhere}
+#lg-cockpit .sleep-duration{font-size:clamp(34px,10vw,48px);font-weight:770;letter-spacing:-.05em;line-height:1.15;color:#d4d7ff;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+#lg-cockpit .sleep-note,#lg-cockpit .sleep-empty{font-size:11px;color:#b9c3d3;margin:7px 0;line-height:1.35}
+#lg-cockpit .sleep-quality-kpis,#lg-cockpit .sleep-phase-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+#lg-cockpit .sleep-quality-kpis>div,#lg-cockpit .sleep-phase-card{display:flex;flex-direction:column;justify-content:center;min-width:0;background:#222b3c;border-radius:10px;padding:8px;gap:3px}
+#lg-cockpit .sleep-quality-kpis small,#lg-cockpit .sleep-phase-card small{font-size:11px;color:#c3cbdf;line-height:1.25}
+#lg-cockpit .sleep-quality-kpis strong{font-size:14px}
+#lg-cockpit .sleep-phase-card{border-left:3px solid var(--stage-color)}
+#lg-cockpit .sleep-phase-card strong{font-size:clamp(21px,6.8vw,28px);line-height:1.1;color:var(--stage-color)}
+#lg-cockpit .sleep-phase-card span{font-size:12px;color:#d9ddec}
+#lg-cockpit .sleep-quality .light{--stage-color:var(--light)}#lg-cockpit .sleep-quality .deep{--stage-color:var(--deep)}#lg-cockpit .sleep-quality .rem{--stage-color:var(--rem)}#lg-cockpit .sleep-quality .awake{--stage-color:var(--awake)}#lg-cockpit .sleep-quality .sleeping{--stage-color:var(--sleeping)}
+#lg-cockpit .sleep-hypno{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px}
+#lg-cockpit .sleep-hypno-labels{display:grid;grid-template-rows:repeat(5,1fr);height:125px;align-items:center;font-size:10px;color:#b9c5d6}
+#lg-cockpit .sleep-hypno-plot{height:125px;position:relative;overflow:hidden;border:1px solid #3b4660;border-radius:6px;background:repeating-linear-gradient(to bottom,#232c3e 0,#232c3e calc(20% - 1px),#3b4660 calc(20% - 1px),#3b4660 20%)}
+#lg-cockpit .sleep-segment{display:block;position:absolute;left:var(--left);width:var(--width);height:18%;background:var(--stage-color);border-radius:2px;top:calc(var(--lane)*20% + 1%)}
+#lg-cockpit .sleep-segment.awake{--lane:0}#lg-cockpit .sleep-segment.rem{--lane:1}#lg-cockpit .sleep-segment.light{--lane:2}#lg-cockpit .sleep-segment.deep{--lane:3}#lg-cockpit .sleep-segment.sleeping{--lane:4}
+#lg-cockpit .sleep-axis{display:flex;justify-content:space-between;font-size:10px;color:#c3cbdf;margin-top:3px}
+#lg-cockpit .sleep-hypno+.sleep-axis{margin-left:68px}
+#lg-cockpit .sleep-segment-list,#lg-cockpit .sleep-history-data{font-size:12px;color:#d4dbeb;margin-top:7px}
+#lg-cockpit .sleep-history-duration{height:78px;display:flex;gap:3px;align-items:end;border-bottom:1px solid #536078;background:linear-gradient(to top,#303c5038,transparent)}
+#lg-cockpit .sleep-history-col{height:100%;flex:1;min-width:0;display:flex;align-items:end;justify-content:center}
+#lg-cockpit .sleep-history-bar{background:#a4a8f4;width:min(100%,32px);height:var(--height);border-radius:3px 3px 0 0;min-height:2px}
+#lg-cockpit .sleep-history-bar.missing{height:3px;background:#627086;opacity:.5}
+#lg-cockpit .sleep-period{display:flex;gap:4px}
+#lg-cockpit .sleep-period button{min-height:35px;font-size:12px}
+#lg-cockpit .sleep-source-select{display:grid;gap:3px;font-size:12px;margin:7px 0}
+#lg-cockpit .sleep-source-select select{background:#263044;color:#edf0fb;font-size:15px;min-height:44px;border:1px solid #586585;border-radius:8px;padding:5px;width:100%}
+#lg-cockpit .sleep-history-scroll{overflow:auto;max-width:100%}
+#lg-cockpit .sleep-history-scroll table{border-collapse:collapse;font-size:10px;min-width:100%;text-align:right}
+#lg-cockpit .sleep-history-scroll th,#lg-cockpit .sleep-history-scroll td{padding:5px 3px;border-bottom:1px solid #364155;white-space:nowrap}
+#lg-cockpit .sleep-sources{margin-top:14px;padding:10px;border:1px solid #465066;border-radius:12px;background:#19212d;color:#dbe0ef}
+#lg-cockpit .sleep-sources summary{font-weight:700;cursor:pointer;font-size:13px;padding:6px 0}
+#lg-cockpit .sleep-sources section{padding:7px 0;border-top:1px solid #3c4658}
+#lg-cockpit .sleep-sources h3{font-size:14px;margin:5px 0}
+#lg-cockpit .sleep-sources p{font-size:12px;color:#bbc4d4;margin:3px 0}
+#lg-cockpit .sleep-phase-trend-label{font-size:11px;color:#d9def1;margin-top:8px;display:flex;justify-content:space-between}
+#lg-cockpit .sleep-phase-trend-label small{color:#a7b3c5;font-size:10px}
+#lg-cockpit .sleep-mini-trend{height:40px}
+#lg-cockpit .sleep-mini-trend .sleep-history-bar:not(.missing){background:var(--stage-color)}

@@ -63,12 +63,14 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
-  const referenceWatchers=new Set(), sleepWatchers=new Set(), corosWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), corosImported=new Map(), photos=new Map();
+  const referenceWatchers=new Set(), sleepWatchers=new Set(), corosWatchers=new Set(), appleWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), corosImported=new Map(), appleImported=new Map(), photos=new Map();
   let consent=false;
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
   const notifySleep=()=>sleepWatchers.forEach(fn=>fn(sleepDocs()));
   const corosDocs=()=>list([...corosImported].map(([key,value])=>snap('piliers-coros-'+key,value)));
   const notifyCoros=()=>corosWatchers.forEach(fn=>fn(corosDocs()));
+  const appleDocs=()=>list([...appleImported].map(([key,value])=>snap('piliers-apple-'+key,value)));
+  window.syncAppleFixture=()=>{appleImported.set(day(),{date:day(),source:'apple-health',night:420,deep:120,light:190,rem:90,awake:20,start:'2026-12-24T23:00:00Z',end:'2026-12-25T06:20:00Z',timeline:[{stage:'deep',startOffsetSeconds:600,endOffsetSeconds:7800}]});appleWatchers.forEach(fn=>fn(appleDocs()));};
   window.syncCorosFixture=()=>{corosImported.set(day(),{date:day(),source:'coros',night:440,target:480,nap:8,corosScore:91,remRatio:31,lightRatio:41,deepRatio:27});notifyCoros();};
   window.syncNight=(extra={})=>{imported.set(day(),{night:420,target:480,...extra});notifySleep();};
   let referenceValue=JSON.parse(sessionStorage.getItem('test-nutrition-reference')||'{"mode":"none"}');
@@ -79,7 +81,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-apple-')){appleWatchers.add(fn);fn(appleDocs());return ()=>appleWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -150,12 +152,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.ok(firstActionBox.y+firstActionBox.height<navBox.y,'the first action is above the navigation on a phone');
  await firstAction.click();
  await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Ma nuit',exact:true}).waitFor();
+ assert.equal(await page.locator('[data-lg-sources]').evaluate(el=>el.open),false);
+ await page.locator('[data-lg-sources] summary').click();
  await page.getByText('Santé Connect sur Android',{exact:true}).waitFor();
- await page.getByText(/active une seule fois la synchronisation automatique/).waitFor();
+ await page.getByText(/synchronisation automatique/).first().waitFor();
  assert.equal(await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).count(),0);
  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome Android'}));
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  await page.getByRole('button',{name:'Renseigner ma nuit',exact:true}).click();
+ if(!await page.locator('[data-lg-sources]').evaluate(el=>el.open))await page.locator('[data-lg-sources] summary').click();
  const deepLink=await page.getByRole('link',{name:'Ouvrir l’appli Android',exact:true}).getAttribute('href');
  assert.match(deepLink,/^intent:\/\/sleep#Intent;scheme=legeneral;package=org\.legeneral\.pas;/);
  assert.ok(decodeURIComponent(deepLink).includes('github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk'));
@@ -356,25 +362,37 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('Enregistré.',{exact:true}).waitFor();
  await page.evaluate(()=>window.syncNight());
- await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ await page.locator('.sleep-source-badge').getByText('Santé Connect',{exact:true}).waitFor();
  await page.evaluate(()=>window.syncNight({source:'google-sleep',start:'2026-12-23T22:57:00Z',end:'2026-12-24T06:09:00Z'}));
- await page.getByText('7 h 00 · Google Sleep (estimation)',{exact:true}).waitFor();
+ await page.locator('.sleep-source-badge').getByText('Google Sleep (estimation)',{exact:true}).waitFor();
+ assert.equal(await page.locator('[data-stage]').count(),0);
  await page.getByText('Horaires estimés',{exact:false}).waitFor();
  await page.evaluate(()=>window.syncNight({source:'health-connect',awake:20,light:190,deep:120,rem:90}));
- await page.getByText('Sommeil profond : 2 h 00',{exact:false}).waitFor();
- await page.getByText('Sommeil paradoxal (REM) : 1 h 30',{exact:false}).waitFor();
+ await page.locator('.sleep-phase-card.deep').getByText('2 h 00',{exact:true}).waitFor();
+ await page.locator('.sleep-phase-card.rem').getByText('1 h 30',{exact:true}).waitFor();
  await page.evaluate(()=>window.syncNight());
- await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ await page.locator('.sleep-source-badge').getByText('Santé Connect',{exact:true}).waitFor();
+ if(!await page.locator('[data-lg-sources]').evaluate(el=>el.open))await page.locator('[data-lg-sources] summary').click();
  await page.getByRole('button',{name:'Connecter mon compte COROS',exact:true}).waitFor();
  await page.evaluate(()=>window.syncCorosFixture());
- await page.getByText('7 h 20 · COROS',{exact:true}).waitFor();
- await page.getByText('Sommeil paradoxal (REM) : 31 %',{exact:true}).waitFor();
+ await page.locator('.sleep-source-badge').getByText('COROS',{exact:true}).waitFor();
+ await page.locator('.sleep-phase-card.rem').getByText('31 %',{exact:true}).waitFor();
  await page.getByText('Score COROS : 91 / 100',{exact:false}).waitFor();
- await page.getByText('Autre import Android conservé.',{exact:true}).waitFor();
+ await page.evaluate(()=>window.syncAppleFixture());
+ await page.locator('[data-lg-quality-source]').selectOption('apple-health');
+ await page.locator('.sleep-source-badge').getByText('Apple Santé',{exact:true}).waitFor();
+ assert.equal(await page.locator('[data-stage=deep]').count(),1);
+ await page.evaluate(()=>window.scrollTo(0,0));
+ if(process.env.LG_SLEEP_SCREENSHOT)await page.screenshot({path:process.env.LG_SLEEP_SCREENSHOT,fullPage:true});
+ assert.equal(await page.locator('#lg-cockpit').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ assert.match(await page.locator('#lg-detail-score').innerText(),/24 \/ 25/);
+ await page.getByRole('button',{name:'30 j',exact:true}).click();
+ assert.equal(await page.locator('.sleep-history-duration:not(.sleep-mini-trend) .sleep-history-col').count(),30);
+ await page.locator('[data-lg-quality-source]').selectOption('coros');
  assert.equal(await page.locator('[name=nap]').inputValue(),'20');
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Supprimer l’import COROS',exact:true}).click();
- await page.getByText('7 h 00 · Santé Connect',{exact:true}).waitFor();
+ await page.locator('.sleep-source-badge').getByText('Santé Connect',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'');
  assert.equal(await page.locator('[name=nap]').inputValue(),'20');
  assert.match(await page.locator('#lg-detail-score').innerText(),/23 \/ 25/);
@@ -409,10 +427,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('[name=night]').fill('400');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('Enregistré.',{exact:true}).waitFor();
- await page.getByText('Saisie manuelle prioritaire.',{exact:false}).waitFor();
+ await page.getByText('Saisie manuelle prioritaire pour le score du Général.',{exact:true}).waitFor();
  assert.match(await page.locator('#lg-detail-score').innerText(),/22 \/ 25/);
+ if(!await page.locator('[data-lg-sources]').evaluate(el=>el.open))await page.locator('[data-lg-sources] summary').click();
  page.once('dialog',d=>d.accept());
- await page.getByRole('button',{name:'Supprimer l’import'}).click();
+ await page.getByRole('button',{name:'Supprimer l’import',exact:true}).click();
  await page.getByText('Import supprimé.',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'400');
 

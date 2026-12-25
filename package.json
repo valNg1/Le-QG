@@ -3,7 +3,7 @@
   "private": true,
   "description": "Le G\u00e9n\u00e9ral (legeneral.org) \u2014 tests de la logique d'authentification et des r\u00e8gles Firestore. 'npm test' (logique pure, node:test, z\u00e9ro d\u00e9pendance) est toujours ex\u00e9cutable. 'npm run test:rules' n\u00e9cessite l'\u00e9mulateur Firestore (t\u00e9l\u00e9charge un binaire depuis storage.googleapis.com \u2014 non ex\u00e9cutable dans certains environnements r\u00e9seau restreints, voir tests/firestore.rules.test.js).",
   "scripts": {
-    "test": "node --test tests/auth-logic.test.js tests/health-logic.test.js tests/top14-logic.test.js tests/performance-logic.test.js tests/performance-store.test.js tests/nutrition-logic.test.js tests/piliers-logic.test.js tests/piliers-history.test.js tests/nutrition-photo-worker.test.js tests/nutrition-vercel-client.test.js tests/nutrition-recovery.test.js tests/nutrition-energy.test.js tests/coros-sleep.test.js tests/coros-api.test.js",
+    "test": "node --test tests/auth-logic.test.js tests/health-logic.test.js tests/top14-logic.test.js tests/performance-logic.test.js tests/performance-store.test.js tests/nutrition-logic.test.js tests/piliers-logic.test.js tests/piliers-history.test.js tests/nutrition-photo-worker.test.js tests/nutrition-vercel-client.test.js tests/nutrition-recovery.test.js tests/nutrition-energy.test.js tests/coros-sleep.test.js tests/coros-api.test.js tests/sleep-dashboard.test.js",
     "test:rules": "firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.js\""
   },
   "devDependencies": {
