@@ -10,7 +10,6 @@
  const grams=v=>Number.isFinite(v)?gramNumbers.format(v):'—';
  const scoreLine=s=>s.points===null?states[s.status]:fmt(s.points)+' / 25 · '+(s.provisional||s.status==='partial'?'Provisoire':states[s.status]);
  const apk='https://github.com/valNg1/Le-QG/releases/download/pas-debug/le-general-android.apk';
- const durationText=minutes=>Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0');
  const validMinutes=v=>Number.isInteger(v)&&v>=0&&v<=1440;
  const intent='intent://sleep#Intent;scheme=legeneral;package=org.legeneral.pas;S.browser_fallback_url='+encodeURIComponent(apk)+';end';
  const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
@@ -45,7 +44,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
-  let previousScores=null,appleImports={},unwatchApple=null,qualityPeriod=7,qualitySelection=null,sourcesOpen=false;
+  let previousScores=null,appleImports={},appleUnavailable=false,unwatchApple=null,qualityPeriod=7,qualitySelection=null,sourcesOpen=false;
   let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false;
   let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
@@ -184,6 +183,7 @@
    if(corosConnected&&valid())void syncCoros(false);
   }
   function sleepSource(){
+   if(qualitySelection&&!availableSources(selected).some(x=>x.source===qualitySelection))qualitySelection=null;
    const data=displayImport(selected),manual=rows[selected]?.sleep||{};
    const regularity=P.sleepRegularity(days.filter(day=>day<=selected).slice(-7).map(day=>P.dayScore(scoredRow(day))));
    const history=days.filter(day=>day<=selected).slice(-qualityPeriod).map(day=>{
@@ -191,7 +191,7 @@
     const manualNight=rows[day]?.sleep?.night;
     return {day,record,night:record?.night??(!qualitySelection&&validMinutes(manualNight)?manualNight:null)};
    });
-   return S.render({record:data,manual,regularity,history,period:qualityPeriod,selected,sources:availableSources(selected),scoreSource:effectiveImport(selected),historySource:qualitySelection?data:null,unavailable:sleepUnavailable});
+   return S.render({record:data,manual,regularity,history,period:qualityPeriod,selected,sources:availableSources(selected),scoreSource:effectiveImport(selected),historySource:qualitySelection?data:null,unavailable:sleepUnavailable||appleUnavailable});
   }
   function importActions(){
    const data=displayImport(selected);
@@ -201,7 +201,7 @@
    const android=/Android/i.test(navigator.userAgent);
    return '<details class="sleep-sources" data-lg-sources'+(sourcesOpen?' open':'')+'><summary>Sources connectées</summary>'+
    (selected===date?'<section><h3>Santé Connect sur Android</h3><p>Sleep as Android et autres applications compatibles. Active la synchronisation automatique dans le compagnon Android ; autorise la lecture du sommeil en arrière-plan. Google Sleep estime les horaires sans montre, sans phases.</p><div class="lg-sleep-actions">'+
-   (android?'<a href="'+intent+'">Ouvrir l’appli Android</a>':'')+'<a href="'+apk+'">'+(android?'Installer ou mettre à jour':'Télécharger pour Android')+'</a><button type="button" data-lg-manual-night>Saisir à la main</button></div></section><div data-lg-coros-controls>'+corosControls()+'</div><section><h3>Apple Santé</h3><p>Import via le compagnon iPhone HealthKit. Installation signée et validation sur iPhone nécessaires avant connexion.</p></section>':'<p>Sources disponibles pour cette date ; aucun import automatique historique déclenché ici.</p>')+
+   (android?'<a href="'+intent+'">Ouvrir l’appli Android</a>':'')+'<a href="'+apk+'">'+(android?'Installer ou mettre à jour':'Télécharger pour Android')+'</a><button type="button" data-lg-manual-night>Saisir à la main</button></div><p>Si Sleep n’envoie pas ses phases via Santé Connect : <a href="https://github.com/valNg1/Le-QG/releases/download/sleep-direct-poc-v0.1/LeGeneral-Test-Phases-Sleep.apk">test local d’accès aux phases</a> (ne synchronise rien).</p></section><div data-lg-coros-controls>'+corosControls()+'</div><section><h3>Apple Santé</h3><p>Import via le compagnon iPhone HealthKit. Installation signée et validation sur iPhone nécessaires avant connexion. <a href="https://github.com/valNg1/Le-QG/tree/feature/sleep-quality-dashboard/ios-companion">Compagnon iPhone et notice</a>.</p></section>':'<p>Sources disponibles pour cette date ; aucun import automatique historique déclenché ici.</p>')+
    '<div data-lg-sleep-import-actions>'+importActions()+'</div></details>';
   }
   function updateSleepView(){
@@ -238,9 +238,9 @@
    try{unwatchApple=own().orderBy(documentId).startAt(applePrefix+first).endAt(applePrefix+date).onSnapshot(docs=>{
     if(!valid())return;const next={};
     docs.forEach(doc=>{const day=doc.id.slice(applePrefix.length);if(!doc.id.startsWith(applePrefix)||!days.includes(day))return;const item=S.cleanImport(doc.data(),'apple');if(item)next[day]=item;});
-    if(JSON.stringify(next)===JSON.stringify(appleImports))return;
-    appleImports=next;updateSleepView();
-   },()=>{});}catch(_){}
+    if(!appleUnavailable&&JSON.stringify(next)===JSON.stringify(appleImports))return;
+    appleImports=next;appleUnavailable=false;updateSleepView();
+   },()=>{if(valid()){appleUnavailable=true;updateSleepView();}});}catch(_){appleUnavailable=true;}
   }
   async function deleteSleepImport(){
    if(!valid()||saving||loading||failed||!displayImport(selected))return;
