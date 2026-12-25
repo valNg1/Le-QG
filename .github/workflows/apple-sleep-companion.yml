@@ -1,0 +1,15 @@
+name: Apple sleep companion checks
+on:
+  push:
+    branches: [feature/apple-sleep-companion]
+    paths: ['ios-companion/**', '.github/workflows/apple-sleep-companion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sleep-core:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path ios-companion
