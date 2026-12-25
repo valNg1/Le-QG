@@ -103,6 +103,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
   // No raw provider content, no other metrics, no prompt execution.
   const text=texts.join('\n');
   const parsed=C.parseOverview(text,date);
+  if(!parsed)return {sleep:null,reason:C.emptyReason(text,date)};
   // Overview is authoritative. Stages are optional and bounded: a provider
   // error or unknown presentation must not prevent the existing import.
   const remaining=deadline-now()-7000;
@@ -114,7 +115,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    if(timeline)parsed.timeline=timeline;
   }catch(_){}
   // Missing response vs unknown format: no invented results, keep previous data.
-  return parsed;
+  return {sleep:parsed};
  }
  async function execute(uid,b){
   const connKey=key(uid,'connection'),deadline=now()+45000;
@@ -152,8 +153,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
     const response=await corosPost('/oauth2/token',{grant_type:'refresh_token',client_id:c.client_id,refresh_token:c.refresh_token,resource:RESOURCE},true);
     c=normalizeTokens(response,c.client_id,c);await save(uid,c);
    }
-   const sleep=await querySleep(c.access_token,b.date,deadline);
-   return {connected:true,sleep};
+   return {connected:true,...await querySleep(c.access_token,b.date,deadline)};
   });
  }
  return makeEndpoint({ready,authenticate,execute});

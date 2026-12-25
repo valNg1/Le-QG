@@ -55,3 +55,24 @@ test('explicit nap sections are not mixed with overnight stage intervals',()=>{
  const text='Sleep Stages\n2026-10-15\nMain Sleep\n2026-10-15 00:28 - 2026-10-15 01:00 | 32 min | deep\nNaps\n2026-10-15 03:00 - 2026-10-15 03:20 | 20 min | rem';
  assert.deepEqual(C.parseStages(text,record),[{stage:'deep',startOffsetSeconds:0,endOffsetSeconds:1920}]);
 });
+test('COROS failures name the failing step instead of one generic message',()=>{
+ const m=(message,step)=>C.errorMessage(Object.assign(Error(message),{step}));
+ const messages=['status','begin','finish','sync','disconnect'].map(s=>m('coros_unavailable',s));
+ assert.equal(new Set(messages).size,5);
+ assert.match(m('coros_unavailable','finish'),/autorisation/i);
+ assert.match(m('coros_unavailable','sync'),/lecture/i);
+ assert.match(m('network','sync'),/réseau/i);
+ assert.match(m('timeout','sync'),/délai/i);
+ assert.match(m('authentication_required','status'),/session/i);
+ assert.match(m('reconnect_required','sync'),/reconnecte/i);
+ assert.match(C.errorMessage(Object.assign(Error('x'),{code:'permission-denied'})),/enregistrement/i);
+ for(const e of [undefined,null,Error('secret detail'),Error('constructor')]){const s=C.errorMessage(e);assert.match(s,/COROS/);assert.doesNotMatch(s,/secret|native/);}
+});
+test('an empty night is told apart from an unreadable COROS answer',()=>{
+ assert.equal(C.emptyReason('Sleep Overview\n\n2026-10-15\nNight: 7h','2026-10-15'),'unknown_format');
+ assert.equal(C.emptyReason('No sleep data','2026-10-15'),'no_night');
+ assert.equal(C.emptyReason('','2026-10-15'),'no_night');
+ assert.match(C.emptyMessage('unknown_format'),/format/i);
+ assert.match(C.emptyMessage('no_night'),/synchronise ta montre/i);
+ assert.match(C.emptyMessage(undefined),/conservées/);
+});

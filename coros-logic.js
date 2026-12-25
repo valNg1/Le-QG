@@ -115,5 +115,30 @@
   return clean(out,date);
  }
  const preferred=(coros,other)=>coros||other||null;
- return {parseOverview,parseStages,validDate,clean,preferred};
+ const failures=new Map(Object.entries({
+  reconnect_required:'Connexion COROS expirée. Déconnecte puis reconnecte ton compte.',
+  invalid_state:'Autorisation expirée. Recommence la connexion.',
+  rate_limited:'Patiente quelques instants avant de réessayer.',
+  busy:'Une synchronisation COROS est déjà en cours.',
+  already_connected:'COROS est déjà connecté. Synchronise ta nuit.',
+  authentication_required:'Session du Général expirée. Reconnecte-toi au Général, puis recommence COROS.',
+  network:'Service COROS du Général injoignable. Vérifie ton réseau, puis réessaie.',
+  timeout:'Délai dépassé : COROS n’a pas répondu à temps. Réessaie dans quelques minutes.'
+ }));
+ const steps=new Map(Object.entries({
+  status:'Échec COROS à la vérification de la connexion.',
+  begin:'Échec COROS à l’ouverture de la page de connexion.',
+  finish:'Échec COROS après ton autorisation : la connexion n’a pas pu être finalisée.',
+  sync:'Compte COROS connecté, mais échec à la lecture de la nuit.',
+  disconnect:'Échec COROS à la déconnexion.'
+ }));
+ function errorMessage(e){
+  if(failures.has(e?.message))return failures.get(e.message);
+  if(e?.code==='permission-denied')return 'Enregistrement COROS refusé par la base du Général.';
+  return (steps.get(e?.step)||'COROS indisponible.')+' Tes autres sources restent intactes.';
+ }
+ const emptyReason=(text,date)=>typeof text==='string'&&text.includes(date)?'unknown_format':'no_night';
+ const emptyMessage=reason=>(({unknown_format:'COROS a répondu pour aujourd’hui, mais dans un format que Le Général ne sait pas lire.',
+  no_night:'COROS ne renvoie aucune nuit pour aujourd’hui. Synchronise ta montre dans l’appli COROS, puis réessaie.'})[reason]||'Aucune nuit COROS exploitable pour aujourd’hui.')+' Les données existantes sont conservées.';
+ return {parseOverview,parseStages,validDate,clean,preferred,errorMessage,emptyReason,emptyMessage};
 });

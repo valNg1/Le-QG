@@ -87,10 +87,13 @@
    try{
     const r=await fetch('https://le-general-nutrition-api.vercel.app/api/coros-sleep',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:ctrl.signal});
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'coros_unavailable');}
-    return r.json();
+    return await r.json();
+   }catch(e){
+    const error=ctrl.signal.aborted?Error('timeout'):e instanceof TypeError?Error('network'):e;
+    throw Object.assign(error,{step:body.action});
    }finally{clearTimeout(timer);}
   }
-  const corosError=e=>({reconnect_required:'Connexion COROS expirée. Déconnecte puis reconnecte ton compte.',invalid_state:'Autorisation expirée. Recommence la connexion.',rate_limited:'Patiente quelques instants avant de réessayer.',busy:'Une synchronisation COROS est déjà en cours.',already_connected:'COROS est déjà connecté. Synchronise ta nuit.'}[e?.message]||'COROS indisponible. Tes autres sources restent intactes.');
+  const corosError=C.errorMessage;
   function corosControls(){
    if(selected!==date)return '';
    return '<section aria-label="Connexion COROS"><h3>COROS</h3><p>Importe les nuits de ta montre COROS (Android ou iPhone). Seuls le sommeil et les phases sont lus ; tes autres données restent intactes.</p><div class="lg-sleep-actions">'+
@@ -119,7 +122,7 @@
     if(deleted&&(!manual||!confirm('Réimporter cette nuit COROS supprimée ?'))){corosMessage='Import supprimé volontairement.';return;}
     const r=await corosRequest({action:'sync',date:day});if(!valid())return;
     const clean=C.clean(r.sleep,day);
-    if(!clean){corosMessage='Aucune nuit COROS exploitable pour aujourd’hui. Les données existantes sont conservées.';return;}
+    if(!clean){corosMessage=C.emptyMessage(r.reason);return;}
     if(Number.isInteger(settings.target)&&settings.target>0&&settings.target<=1440)clean.target=settings.target;
     const written=await db.runTransaction(async tx=>{
      const [settingsDoc,current]=await Promise.all([tx.get(pref),tx.get(ref)]);
