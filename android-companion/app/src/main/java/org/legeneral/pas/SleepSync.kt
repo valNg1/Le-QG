@@ -7,11 +7,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 internal data class StageWindow(val start: Instant, val end: Instant, val type: String)
+internal data class StageSegment(val stage: String, val startOffsetSeconds: Long, val endOffsetSeconds: Long)
 internal data class SleepWindow(val start: Instant, val end: Instant, val minutes: Long? = null,
-                               val stages: Map<String, Long> = emptyMap())
+                               val stages: Map<String, Long> = emptyMap(),
+                               val timeline: List<StageSegment> = emptyList(), val origin: String? = null)
 internal data class ImportedNight(val day: String, val minutes: Long, val source: String = "health-connect",
                                   val start: Instant? = null, val end: Instant? = null,
-                                  val stages: Map<String, Long> = emptyMap())
+                                  val stages: Map<String, Long> = emptyMap(),
+                                  val timeline: List<StageSegment> = emptyList(), val origin: String? = null)
 
 internal object SleepSync {
     /** Select one completed night, not a daytime nap and not multiple sources added together. */
@@ -26,7 +29,8 @@ internal object SleepSync {
             val elapsed = Duration.between(record.start, record.end).toMinutes()
             val minutes = record.minutes ?: elapsed
             if (overnight < 30 || minutes !in 1..minOf(1440L, elapsed)) return@mapNotNull null
-            record.end to ImportedNight(day.toString(), minutes, start = record.start, end = record.end, stages = record.stages)
+            record.end to ImportedNight(day.toString(), minutes, start = record.start, end = record.end, stages = record.stages,
+                timeline = record.timeline, origin = record.origin)
         }.maxWithOrNull(compareBy<Pair<Instant, ImportedNight>>({ it.second.day }, { it.second.minutes }, { it.first }))?.second
     }
 
@@ -34,13 +38,37 @@ internal object SleepSync {
     fun preferred(health: ImportedNight?, google: ImportedNight?): ImportedNight? =
         if (health == null || google != null && google.day > health.day) google else health
 
+    private val stageTypes = setOf("awake", "light", "deep", "rem", "sleeping", "unknown")
+    private const val maxSegments = 4096
+
+    /** Reject malformed/overlapping stages as a whole; gaps stay unclassified. */
+    private fun validatedWindows(start: Instant, end: Instant, stages: List<StageWindow>): List<StageWindow>? {
+        if (end <= start || stages.isEmpty() || stages.size > maxSegments) return null
+        val ordered = stages.sortedBy { it.start }
+        if (ordered.any { it.start < start || it.end > end || it.end <= it.start || it.type !in stageTypes } ||
+            ordered.zipWithNext().any { (a, b) -> a.end > b.start }) return null
+        return ordered
+    }
+
+    /** Seconds relative to the measured start, never extrapolate or fill gaps. */
+    fun timeline(start: Instant, end: Instant, stages: List<StageWindow>): List<StageSegment> =
+        validatedWindows(start, end, stages)?.mapNotNull { stage ->
+            val from = Duration.between(start, stage.start).seconds
+            val to = Duration.between(start, stage.end).seconds
+            if (to > from) StageSegment(stage.type, from, to) else null
+        }.orEmpty()
+
+    private fun validTimeline(start: Instant, end: Instant, timeline: List<StageSegment>): Boolean {
+        val elapsed = Duration.between(start, end).seconds
+        return timeline.isNotEmpty() && timeline.size <= maxSegments &&
+            timeline.all { it.stage in stageTypes && it.startOffsetSeconds >= 0 &&
+                it.endOffsetSeconds > it.startOffsetSeconds && it.endOffsetSeconds <= elapsed } &&
+            timeline.zipWithNext().none { (a,b) -> a.endOffsetSeconds > b.startOffsetSeconds }
+    }
+
     /** No invented phases: only nonoverlapping periods within the measured session. */
     fun stageMinutes(start: Instant, end: Instant, stages: List<StageWindow>): Map<String, Long> {
-        if (stages.isEmpty()) return emptyMap()
-        val accepted = setOf("awake", "light", "deep", "rem", "sleeping", "unknown")
-        val ordered = stages.sortedBy { it.start }
-        if (ordered.any { it.start < start || it.end > end || it.end <= it.start || it.type !in accepted } ||
-            ordered.zipWithNext().any { (a, b) -> a.end > b.start }) return emptyMap()
+        val ordered = validatedWindows(start, end, stages) ?: return emptyMap()
         val seconds = ordered.groupBy { it.type }.mapValues { (_, parts) -> parts.sumOf { Duration.between(it.start, it.end).seconds } }
         val visible = seconds.filterKeys { it in setOf("awake", "light", "deep", "rem") }.mapValues { it.value / 60 }.toMutableMap()
         if (!seconds.containsKey("awake") && !seconds.containsKey("unknown") &&
@@ -58,6 +86,19 @@ internal object SleepSync {
         }
         if (night.source == "health-connect") night.stages.forEach { (key, value) ->
             if (key in setOf("awake", "light", "deep", "rem") && value in 0..1440) fields.put(key, int(value))
+        }
+        if (night.source == "health-connect") {
+            if (night.origin == "sleep-as-android") fields.put("origin", string(night.origin))
+            if (night.start != null && night.end != null && validTimeline(night.start, night.end, night.timeline)) {
+                val values = JSONArray()
+                for (segment in night.timeline) {
+                    val entry = JSONObject().put("stage", string(segment.stage))
+                        .put("startOffsetSeconds", int(segment.startOffsetSeconds))
+                        .put("endOffsetSeconds", int(segment.endOffsetSeconds))
+                    values.put(JSONObject().put("mapValue", JSONObject().put("fields", entry)))
+                }
+                fields.put("timeline", JSONObject().put("arrayValue", JSONObject().put("values", values)))
+            }
         }
         if (target != null && target in 1..1440) fields.put("target", int(target))
         val name = "projects/$projectId/databases/(default)/documents/users/$uid/data/piliers-hc-${night.day}"

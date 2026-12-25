@@ -39,6 +39,34 @@ class AutoSleepPolicyTest {
         assertFalse(AutoSleepPolicy.shouldWrite(fields(health), fields(health.copy(stages=emptyMap())), true, true))
     }
 
+    private fun withTimeline(fields: JSONObject, segments: List<Triple<String, Long, Long>>): JSONObject {
+        val values = org.json.JSONArray()
+        for ((stage, start, end) in segments) {
+            val map = JSONObject().put("stage", JSONObject().put("stringValue", stage))
+                .put("startOffsetSeconds", JSONObject().put("integerValue", start.toString()))
+                .put("endOffsetSeconds", JSONObject().put("integerValue", end.toString()))
+            values.put(JSONObject().put("mapValue", JSONObject().put("fields", map)))
+        }
+        return fields.put("timeline", JSONObject().put("arrayValue", JSONObject().put("values", values)))
+    }
+
+    @Test fun addingTimelineToIdenticalTotalsTriggersUpdate() {
+        val existing = fields(health)
+        val candidate = withTimeline(fields(health), listOf(Triple("rem", 0L, 5400L)))
+        assertTrue(AutoSleepPolicy.shouldWrite(existing, candidate, true, true))
+        assertFalse(AutoSleepPolicy.shouldWrite(candidate, candidate, true, true))
+    }
+
+    @Test fun neitherManualNorBackgroundUpdateCanEraseExistingTimeline() {
+        val existing = withTimeline(fields(health), listOf(Triple("light",0L,1200L), Triple("rem", 1200L, 6600L)))
+        assertFalse(AutoSleepPolicy.shouldWrite(existing, fields(health), true, true))
+        assertFalse(AutoSleepPolicy.shouldWrite(existing, fields(health), true, false))
+        val poorer = withTimeline(fields(health.copy(minutes=418)), listOf(Triple("sleeping",0L,6600L)))
+        assertFalse(AutoSleepPolicy.shouldWrite(existing, poorer, true, false))
+        val richer = withTimeline(fields(health), listOf(Triple("deep",0L,1200L), Triple("rem", 1200L,6600L), Triple("light",6600L, 7200L)))
+        assertTrue(AutoSleepPolicy.shouldWrite(existing, richer, true, true))
+    }
+
     @Test fun conditionalCommitUsesExistingVersionOrRequiresAbsence() {
         val existing = JSONObject(SleepSync.commitBody("p", "uid", health, 480, "2026-12-24T07:00:00Z", true))
             .getJSONArray("writes").getJSONObject(0).getJSONObject("currentDocument")

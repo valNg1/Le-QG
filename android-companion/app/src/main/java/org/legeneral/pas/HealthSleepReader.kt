@@ -52,7 +52,9 @@ internal object HealthSleepReader {
                 val awakeSeconds = stages.filter { it.type == "awake" }.sumOf { Duration.between(it.start, it.end).seconds.coerceAtLeast(0) }
                 val asleepMinutes = (Duration.between(record.startTime, record.endTime).seconds - awakeSeconds) / 60
                 sessions += SleepWindow(record.startTime, record.endTime, asleepMinutes,
-                    SleepSync.stageMinutes(record.startTime, record.endTime, stages))
+                    SleepSync.stageMinutes(record.startTime, record.endTime, stages),
+                    SleepSync.timeline(record.startTime, record.endTime, stages),
+                    if (record.metadata.dataOrigin.packageName == "com.urbandroid.sleep") "sleep-as-android" else null)
             }
             next = response.pageToken
         } while (!next.isNullOrEmpty())

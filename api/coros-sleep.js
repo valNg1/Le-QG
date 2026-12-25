@@ -83,13 +83,13 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
   if(await redis('SET',lock,nonce,'NX','EX',120)!=='OK')throw new CorosError(409,'busy');
   try{return await fn();}finally{try{await redis('EVAL',"if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",1,lock,nonce);}catch(_){}}
  }
- async function querySleep(access,date){
+ async function querySleep(access,date,deadline){
   let session,protocol='2025-03-26';
-  async function rpc(method,params,id){
+  async function rpc(method,params,id,timeout=15000){
    const headers={Authorization:'Bearer '+access,'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':protocol};
    if(session)headers['Mcp-Session-Id']=session;
    const body={jsonrpc:'2.0',method,params};if(id!==undefined)body.id=id;
-   const r=await fetcher(RESOURCE,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+   const r=await fetcher(RESOURCE,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeout)});
    if(r.status===401||r.status===403)throw new CorosError(409,'reconnect_required');
    if(!r.ok)throw Error();session=r.headers.get('mcp-session-id')||session;
    if(id===undefined)return null;return parseMcp(await r.text(),id);
@@ -103,11 +103,21 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
   // No raw provider content, no other metrics, no prompt execution.
   const text=texts.join('\n');
   const parsed=C.parseOverview(text,date);
+  // Overview is authoritative. Stages are optional and bounded: a provider
+  // error or unknown presentation must not prevent the existing import.
+  const remaining=deadline-now()-7000;
+  if(parsed?.startLocal&&parsed?.endLocal&&remaining>=1000)try{
+   const detail=await rpc('tools/call',{name:'querySleepStages',arguments:{startDate:day,endDate:day}},3,Math.min(5000,remaining));
+   const structured=C.parseStages(detail.structuredContent,parsed);
+   const stageText=(Array.isArray(detail.content)?detail.content:[]).filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join('\n');
+   const timeline=structured||C.parseStages(stageText,parsed);
+   if(timeline)parsed.timeline=timeline;
+  }catch(_){}
   // Missing response vs unknown format: no invented results, keep previous data.
   return parsed;
  }
  async function execute(uid,b){
-  const connKey=key(uid,'connection');
+  const connKey=key(uid,'connection'),deadline=now()+45000;
   if(b.action==='status')return {connected:!!await redis('GET',connKey)};
   return locked(uid,async()=>{
    const stored=await redis('GET',connKey);
@@ -142,7 +152,7 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
     const response=await corosPost('/oauth2/token',{grant_type:'refresh_token',client_id:c.client_id,refresh_token:c.refresh_token,resource:RESOURCE},true);
     c=normalizeTokens(response,c.client_id,c);await save(uid,c);
    }
-   const sleep=await querySleep(c.access_token,b.date);
+   const sleep=await querySleep(c.access_token,b.date,deadline);
    return {connected:true,sleep};
   });
  }
