@@ -123,7 +123,7 @@ import Combine
                     }
                 }
             }
-            func allowed() -> Bool {
+            @MainActor func allowed() -> Bool {
                 session?.uid == captured.uid && session?.generation == captured.generation &&
                     (!automatic || session?.autoSync == true) && syncID == op
             }

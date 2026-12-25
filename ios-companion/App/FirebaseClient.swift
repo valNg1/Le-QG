@@ -108,13 +108,13 @@ enum SessionVault {
 
     // Every write targets the authenticated UID, and a single Apple-source document.
     func importNight(_ night: AppleNight, session: FirebaseSession, explicitReimport: Bool,
-                     authorized: () -> Bool) async throws -> Outcome {
+                     authorized: @MainActor () -> Bool) async throws -> Outcome {
         guard validUid(session.uid), night.day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
         else { throw CompanionError.invalidSession }
         let name = database + "/users/" + session.uid + "/data/piliers-apple-" + night.day
         let endpoint = "https://firestore.googleapis.com/v1/" + name
         let fmt = ISO8601DateFormatter()
-        func check() throws {
+        @MainActor func check() throws {
             try Task.checkCancellation()
             guard authorized() else { throw CancellationError() }
         }
