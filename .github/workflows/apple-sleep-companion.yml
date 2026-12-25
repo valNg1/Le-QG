@@ -3,6 +3,8 @@ on:
   push:
     branches: [feature/apple-sleep-companion]
     paths: ['ios-companion/**', '.github/workflows/apple-sleep-companion.yml']
+  pull_request:
+    paths: ['ios-companion/**', '.github/workflows/apple-sleep-companion.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,3 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test --package-path ios-companion
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned iPhone simulator app
+        run: xcodebuild -project ios-companion/LeGeneralSleep.xcodeproj -scheme LeGeneralSleep -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/lg-ios-build CODE_SIGNING_ALLOWED=NO build
