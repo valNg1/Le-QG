@@ -9,6 +9,77 @@
   const n=m[3]!==undefined?Number(m[3]):Number(m[1])*60+Number(m[2]||0);
   return int(n,0,1440)&&(m[2]===undefined||Number(m[2])<60)?n:null;
  }
+ // Treat local civil labels as a coordinate system, never as UTC instants.
+ const stampPattern='\\d{4}-\\d{2}-\\d{2}[ T](?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?';
+ const stampRe=new RegExp('^'+stampPattern+'$');
+ const timelineStages=new Set(['light','deep','rem','awake','sleeping','unknown']);
+ function civilSeconds(s){
+  if(typeof s!=='string'||!stampRe.test(s)||!validDate(s.slice(0,10)))return null;
+  return Date.parse(s.replace(' ','T')+'Z')/1000;
+ }
+ function cleanTimeline(timeline,start,end){
+  const first=civilSeconds(start),last=civilSeconds(end);
+  if(first===null||last===null||last<=first||last-first>86400||!Array.isArray(timeline)||!timeline.length||timeline.length>1440)return null;
+  let previous=0;
+  const out=[];
+  for(const row of timeline){
+   if(!row||!timelineStages.has(row.stage)||!int(row.startOffsetSeconds,previous,last-first)||!int(row.endOffsetSeconds,row.startOffsetSeconds+1,last-first))return null;
+   out.push({stage:row.stage,startOffsetSeconds:row.startOffsetSeconds,endOffsetSeconds:row.endOffsetSeconds});previous=row.endOffsetSeconds;
+  }
+  return out;
+ }
+ function stageName(value){
+  if(typeof value!=='string')return null;
+  const s=value.trim().toLowerCase();
+  if(timelineStages.has(s))return s;
+  if(['off','active','unclear'].includes(s))return 'unknown';
+  const names={'light sleep':'light','deep sleep':'deep','rem sleep':'rem','awake time':'awake'};
+  return Object.hasOwn(names,s)?names[s]:null;
+ }
+ function textStageRows(text){
+  if(typeof text!=='string'||text.length>100000)return null;
+  const rows=[];
+  const pair=new RegExp('('+stampPattern+')\\s*(?:\\||[-–—]|→)\\s*('+stampPattern+')','i');
+  const anyStamp=new RegExp(stampPattern);
+  const duration=/^(?:(?:\d{1,2}\s*h\s*)?(?:\d{1,4}\s*(?:min|m|s|sec))|\d{1,2}\s*h|\d{1,2}:\d{2}(?::\d{2})?)$/i;
+  let napSection=false;
+  for(const line of text.split(/\r?\n/)){
+   const title=line.trim().replace(/^#{1,6}\s+/,'').replace(/:$/,'').replace(/\*\*/g,'');
+   if(/^naps?$/i.test(title)){napSection=true;continue;}
+   if(/^main sleep$/i.test(title)||datePattern.test(title)){napSection=false;continue;}
+   if(napSection)continue;
+   // Only an explicitly timestamped interval can yield a stage. No guessing
+   // which civil date a time-only row belongs to, nor interpreting a chart.
+   if(!anyStamp.test(line))continue;
+   if(/\bmanual\b/i.test(line))continue;
+   const m=pair.exec(line);if(!m)return null;
+   const rest=(line.slice(0,m.index)+'|'+line.slice(m.index+m[0].length)).split('|').map(v=>v.trim()).filter(Boolean);
+   const names=rest.map(stageName).filter(Boolean);
+   if(names.length!==1||rest.some(v=>!stageName(v)&&!duration.test(v)))return null;
+   rows.push({startTime:m[1],endTime:m[2],stage:names[0]});
+  }
+  return rows;
+ }
+ function parseStages(value,record){
+  const first=civilSeconds(record?.startLocal),last=civilSeconds(record?.endLocal);
+  if(first===null||last===null||last<=first||last-first>86400)return null;
+  const rows=typeof value==='string'?textStageRows(value):value?.stages;
+  if(!Array.isArray(rows)||!rows.length||rows.length>1440)return null;
+  const out=[];
+  for(const row of rows){
+   if(!row||typeof row!=='object')return null;
+   if(row.manual===true||row.isManual===true||row.sessionType==='nap'||row.type==='nap')continue;
+   const start=civilSeconds(row.startTime),end=civilSeconds(row.endTime);
+   if(start===null||end===null||end<=start)return null;
+   // This query also includes naps; ignore intervals entirely outside the
+   // main sleep window and reject, rather than clip, contradictory spans.
+   if(end<=first||start>=last)continue;
+   const stage=stageName(row.stage);
+   if(!stage||start<first||end>last)return null;
+   out.push({stage,startOffsetSeconds:start-first,endOffsetSeconds:end-first});
+  }
+  return cleanTimeline(out.sort((a,b)=>a.startOffsetSeconds-b.startOffsetSeconds),record.startLocal,record.endLocal);
+ }
  function clean(value,date){
   if(!validDate(date)||value?.date!==date||value.source!=='coros'||!int(value.night,1,1440))return null;
   const next={date,source:'coros',night:value.night};
@@ -20,7 +91,7 @@
   const time=/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/;
   if(time.test(value.startLocal||'')&&time.test(value.endLocal||'')&&validDate(value.startLocal.slice(0,10))&&validDate(value.endLocal.slice(0,10))&&value.endLocal.slice(0,10)===date&&value.endLocal>value.startLocal){
    const elapsed=(Date.parse(value.endLocal.replace(' ','T')+'Z')-Date.parse(value.startLocal.replace(' ','T')+'Z'))/60000;
-   if(elapsed>0&&elapsed<=1440){next.startLocal=value.startLocal;next.endLocal=value.endLocal;}
+   if(elapsed>0&&elapsed<=1440){next.startLocal=value.startLocal;next.endLocal=value.endLocal;const timeline=cleanTimeline(value.timeline,next.startLocal,next.endLocal);if(timeline)next.timeline=timeline;}
   }
   return next;
  }
@@ -44,5 +115,5 @@
   return clean(out,date);
  }
  const preferred=(coros,other)=>coros||other||null;
- return {parseOverview,validDate,clean,preferred};
+ return {parseOverview,parseStages,validDate,clean,preferred};
 });
