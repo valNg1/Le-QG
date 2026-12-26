@@ -231,3 +231,17 @@ test('cas Valéry : routine seule, puis yoga réalisé, sur tous les calculs',()
  assert.equal(P.cockpitScore({mobility:{plan:'yoga',done:true}}).total,12.5);
  assert.equal(P.cockpitScore({mobility:{}}).total,null);
 });
+
+test('Mental v2 : quatre actions à 6,25 points, données absentes provisoires, historique inchangé',()=>{
+ const version=2;
+ assert.deepEqual(P.mentalKpi({version,meditation:true}),{points:6.25,provisional:true});
+ assert.equal(P.cockpitScore({mental:{version,social:true,emotion:true,meditation:true}}).pillars.mental.points,18.75);
+ assert.equal(P.cockpitScore({mental:{version,social:true,emotion:true,cognitive:true,meditation:true}}).pillars.mental.points,25);
+ assert.equal(P.cockpitScore({mental:{version,social:false,emotion:false,cognitive:false,meditation:false}}).pillars.mental.points,0);
+ assert.equal(P.cockpitScore({mental:{version,social:false,emotion:false,cognitive:false}}).pillars.mental.points,null);
+ assert.equal(P.cockpitScore({mental:{version,meditation:true}}).tracking.mental,.25);
+ assert.equal(P.cockpitScore({mental:{social:true,emotion:true,cognitive:true}}).pillars.mental.points,25);
+ assert.ok(P.remainingActions({mental:{version}}).some(a=>a.id==='mental-meditation'&&a.focus==='meditation'));
+ assert.ok(!P.remainingActions({mental:{version,meditation:true}}).some(a=>a.id==='mental-meditation'));
+ assert.ok(!P.remainingActions({mental:{}}).some(a=>a.id==='mental-meditation'));
+});

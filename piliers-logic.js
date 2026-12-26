@@ -47,14 +47,16 @@
   if(final.status==='partial'&&completedRoutine)return {points:12.5,provisional:true};
   return {points:final.points,provisional:false};
  }
- const mentalAnswers=({social,emotion,cognitive}={})=>[social,emotion,cognitive].filter(boolean);
+ const mentalKeys=(input={})=>input.version===2?['social','emotion','cognitive','meditation']:['social','emotion','cognitive'];
+ const mentalAnswers=(input={})=>mentalKeys(input).map(key=>input[key]).filter(boolean);
+ const mentalPoints=(input,earned)=>input?.version===2?earned*6.25:points(earned/3);
  function mentalScore(input){
-  const values=mentalAnswers(input);
-  return result(values.filter(Boolean).length/3,values.length,3);
+  const values=mentalAnswers(input),expected=mentalKeys(input).length;
+  return {points:values.length===expected?mentalPoints(input,values.filter(Boolean).length):null,status:values.length===0?'missing':values.length<expected?'partial':'recorded'};
  }
  function mentalKpi(input){
   const final=mentalScore(input),earned=mentalAnswers(input).filter(Boolean).length;
-  if(final.status==='partial'&&earned>0)return {points:points(earned/3),provisional:true};
+  if(final.status==='partial'&&earned>0)return {points:mentalPoints(input,earned),provisional:true};
   return {points:final.points,provisional:false};
  }
  const mealParts=[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.30],['Collation',.10]];
@@ -95,7 +97,7 @@
    sleep:Number(final.sleep.hasNight),
    nutrition:cap((plan?.logged??0)/4),
    mobility:(Number(boolean(m.routine))+Number(planned&&boolean(m.done)))/(planned?2:1),
-   mental:mentalAnswers(input.mental).length/3,
+   mental:mentalAnswers(input.mental).length/mentalKeys(input.mental).length,
   };
   const earnedMobility=mobilityKpi(m);
   const sessionOnly=planned&&m.done===true&&!boolean(m.routine);
@@ -140,6 +142,7 @@
    ['emotion','Mental · activité émotionnelle','Note une émotion ou un moment qui t’a fait rire.'],
    ['cognitive','Mental · activité cognitive','Lis quelques pages ou avance sur un projet.'],
   ];
+  if(mental.version===2)mentalActions.push(['meditation','Mental · méditation','Prends quelques minutes pour méditer, puis note ta pratique.']);
   for(const [key,label,hint] of mentalActions)if(mental[key]!==true)add('mental-'+key,'mental',key,label,hint);
   return out;
  }
@@ -172,6 +175,7 @@
   if(p.mental.points===null){
    const mental=inputs.mental||{};
    const prompts=[['social','Note un appel, un message ou une rencontre.'],['emotion','As-tu pris un moment pour rire ou noter une émotion ?'],['cognitive','Lecture ou projet : note l’action que tu as faite.']];
+   if(mental.version===2)prompts.push(['meditation','Note ton moment de méditation.']);
    const [focus,hint]=prompts.find(([key])=>!boolean(mental[key]))||prompts[0];
    return {id:'mental',tab:'mental',label:'Compléter mon suivi mental',hint,focus};
   }
@@ -180,9 +184,10 @@
   if(p[low].points===25)return {id:'history',label:'Voir ma régularité',hint:'Tes quatre piliers sont renseignés aujourd’hui.'};
   if(low==='sleep')return {id:'sleep-review',tab:'sleep',label:'Voir mon écart de repos',hint:'Retrouve ta nuit et ta sieste dans le même suivi.',focus:'sleep-source'};
   if(low==='mobility')return {id:'mobility-practice',tab:'mobility',label:'Retrouver mon éveil du corps',hint:'Vois ce que tu avais prévu et note ce qui a été fait.',focus:'routine'};
+  if(inputs.mental?.version===2&&inputs.mental.meditation===false)return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:'Prends un moment pour méditer.',focus:'meditation'};
   const prompt=inputs.mental?.social===false?'Un message ou un appel à un proche compte.':inputs.mental?.emotion===false?'Prends un moment pour noter une émotion de la journée.':'Quelques pages de lecture ou un pas sur un projet comptent.';
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }
  const openP1=tasks=>tasks.filter(t=>t?.star===true&&!t.done).length;
- return {KEYS,SESSION_TYPES,dayScore,weekScore,cockpitScore,weekCockpit,historySegments,nutritionMealPlan,remainingActions,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
+ return {KEYS,SESSION_TYPES,mentalKeys,dayScore,weekScore,cockpitScore,weekCockpit,historySegments,nutritionMealPlan,remainingActions,mobilityKpi,mentalKpi,sleepRegularity,nextAction,nutritionProgress,useImportedSleep,openP1};
 });

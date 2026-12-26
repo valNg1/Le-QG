@@ -146,3 +146,34 @@ test('l’analyse multimodale reçoit une seule image et la description alimenta
  assert.deepEqual(request.input[0].content,[{type:'input_image',image_url:photo.jpeg,detail:'auto'},{type:'input_text',text:'Cappuccino'}]);
  assert.match(request.instructions,/untrusted/i);assert.match(request.instructions,/drink/i);assert.equal(request.store,false);
 });
+
+test('une portion exprimée en unités reçoit une seconde estimation standard si la première réclame un poids',async()=>{
+ const requests=[],uncertain={quality:'portion_needed',portionGrams:null,protein:null,carbs:null,fat:null,fiber:null};
+ const standard={quality:'standard_portion',portionGrams:240,protein:7,carbs:32,fat:8,fiber:3};
+ const fetch=async(_,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  const x=requests.length===1?uncertain:standard;
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(x)}]}]});
+ };
+ const desc='2 crêpes et une tasse de café';
+ assert.deepEqual(await A.analyzeText(desc,{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:240,estimate:{protein:7,carbs:32,fat:8,fiber:3}});
+ assert.equal(requests.length,2);
+ assert.match(requests[1].instructions,/standard_portion/);
+ assert.deepEqual(requests[1].input,requests[0].input);
+ assert.equal(requests[1].store,false);
+});
+
+test('la relance ne force jamais une estimation si aucun aliment ou quantité raisonnable ne peut être reconnu',async()=>{
+ const requests=[];
+ const uncertain=quality=>({quality,portionGrams:null,protein:null,carbs:null,fat:null,fiber:null});
+ let quality='portion_needed';
+ const fetch=async(_,options)=>{
+  requests.push(JSON.parse(options.body));
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(uncertain(quality))}]}]});
+ };
+ assert.deepEqual(await A.analyzeText('un peu de nourriture inconnue',{key:'synthetic',model:'synthetic',fetch}),{detail:'portion_needed',estimate:null});
+ assert.equal(requests.length,1);
+ quality='not_recognized';
+ assert.deepEqual(await A.analyzeText('2 objets',{key:'synthetic',model:'synthetic',fetch}),{detail:'not_recognized',estimate:null});
+ assert.equal(requests.length,2);
+});

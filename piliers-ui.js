@@ -32,8 +32,9 @@
 
  const plannedSession={endurance:'d’endurance',vo2:'de VO₂ max',force:'de renforcement',yoga:'d’assouplissement / yoga'};
  const isAnswered=v=>typeof v==='boolean';
- const answeredMental=(m={})=>[m.social,m.emotion,m.cognitive].filter(isAnswered).length;
- const mentalCount=m=>{const n=answeredMental(m);return n+' '+(n===1?'réponse':'réponses')+' sur 3';};
+ const MENTAL_V2_FROM='2026-12-26';
+ const answeredMental=(m={})=>P.mentalKeys(m).filter(key=>isAnswered(m[key])).length;
+ const mentalCount=m=>{const n=answeredMental(m);return n+' '+(n===1?'réponse':'réponses')+' sur '+P.mentalKeys(m).length;};
  function progressLabel(kind,score,row){
   if(kind==='mobility'&&score.status==='partial'){
    const m=row.mobility||{};
@@ -65,15 +66,21 @@
   const requestNutrition=nutritionApi==='https://le-general-nutrition-api.vercel.app/api/nutrition-analyze'?async input=>{
    const user=window.firebase.auth().currentUser;
    if(!valid()||user?.uid!==uid)throw Error('Session terminée.');
-   const token=await user.getIdToken();
-   if(!valid())throw Error('Session terminée.');
-   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),55000);
-   try{
+   const controller=new AbortController();
+   let timeout;
+   const deadline=new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(Error('analysis_timeout'));},45000);});
+   const request=async()=>{
+    let token;
+    try{token=await user.getIdToken();}catch(_){throw Error('authentication_required');}
+    if(!valid()||!token)throw Error('authentication_required');
+    if(controller.signal.aborted)throw Error('analysis_timeout');
     const r=await fetch(nutritionApi,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),redirect:'error',signal:controller.signal});
     if(r.status===429)return {state:'limited',revision:input.revision};
-    if(!r.ok)throw Error('Analyse indisponible.');
+    if(r.status===401||r.status===403)throw Error('authentication_required');
+    if(!r.ok)throw Error('analysis_unavailable');
     return r.json();
-   }finally{clearTimeout(timeout);}
+   };
+   try{return await Promise.race([request(),deadline]);}finally{clearTimeout(timeout);}
   }:undefined;
   const nutritionEnabled=el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
   const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:nutritionEnabled,analyzePhoto:requestNutrition,
@@ -89,7 +96,8 @@
    const row=rows[day]||{}, imp=effectiveImport(day), manual=row.sleep||{};
    const sleep=P.useImportedSleep(manual,imp,day===date?settings.target:undefined);
    if(imp?.source==='coros'&&validMinutes(imp.nap)&&!validMinutes(manual.nap))sleep.nap=imp.nap;
-   return {...row,sleep};
+   const mental=day>=MENTAL_V2_FROM?{...row.mental,version:2}:row.mental;
+   return {...row,sleep,mental};
   }
   async function corosRequest(body){
    const user=window.firebase.auth().currentUser;
@@ -413,11 +421,11 @@
   function detail(){
    const a=rows[selected]||{}, past=selected!==date, score=P.cockpitScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
    const detailScore=loading||failed?'—':scoreLine(score);
-   const progress=loading||failed?'':progressLabel(tab,score,a);
+   const progress=loading||failed?'':progressLabel(tab,score,scoredRow(selected));
    const planOptions=[['','Choisir un entraînement'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement'],['yoga','Assouplissement / Yoga']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:
     tab==='mobility'?`${awakeningAnswer(m)}<label>Entraînement prévu<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Entraînement effectué','done')}<p>Éveil du corps réalisé : 12,5 points. Entraînement réalisé : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
-    tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
+    tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}${scoredRow(selected).mental?.version===2?answer(a.mental?.meditation,'Méditation','meditation')+'<p>6,25 points par activité réalisée, jusqu’à 25 points.</p>':''}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
     <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
   }
@@ -524,7 +532,7 @@
     const focus=t.dataset.lgFocus;
     tab=t.dataset.lgTab;selected=date;qualitySelection=null;error='';dirty=false;render(focus);
     if(tab==='home')queueNutritionRefresh();
-    const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',target:'[name="target"]',routine:'[name="routine"]',plan:'[name="plan"]',done:'[name="done"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
+    const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',meditation:'[name="meditation"]',target:'[name="target"]',routine:'[name="routine"]',plan:'[name="plan"]',done:'[name="done"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
     const node=jump&&el.querySelector(jump);
     if(node){node.scrollIntoView({block:'center'});node.focus({preventScroll:true});}
     else {el.querySelector('[aria-current="page"]')?.focus({preventScroll:true});el.scrollIntoView({block:'start'});}
@@ -540,7 +548,7 @@
    const number=k=>data.get(k)===''?null:Number(data.get(k));
    const entry=kind==='sleep'?{target:number('target'),night:number('night'),nap:number('nap')}:
     kind==='mobility'?{...awakeningEntry(data.get('routine')),plan:data.get('plan'),done:data.get('plan')?bool(data.get('done')):null}:
-    {social:bool(data.get('social')),emotion:bool(data.get('emotion')),cognitive:bool(data.get('cognitive'))};
+    {social:bool(data.get('social')),emotion:bool(data.get('emotion')),cognitive:bool(data.get('cognitive')),...(date>=MENTAL_V2_FROM?{version:2,meditation:bool(data.get('meditation'))}:{})};
    if(kind==='sleep'&&((entry.night??0)+(entry.nap??0)>1440||!entry.target)){message('Vérifie la cible et la durée totale, maximum 24 heures.');return;}
    saving=true;e.target.querySelector('fieldset').disabled=true;message('Enregistrement…');
    let stored=false;

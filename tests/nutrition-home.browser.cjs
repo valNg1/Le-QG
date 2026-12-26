@@ -34,6 +34,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  let allowResult;
  const resultGate=new Promise(resolve=>{allowResult=resolve;});
  const apiCalls=[], textCalls=[];
+ let allowText;const textGate=new Promise(resolve=>{allowText=resolve;});
  await page.route('**/*',async route=>{
   const request=route.request(),url=request.url();
   if(url.startsWith(origin))return route.continue();
@@ -43,6 +44,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const body=request.postDataJSON();
   if(body.mode==='text'){
    textCalls.push({body,authorization:request.headers().authorization});
+   if(textCalls.length===2)await textGate;
+   if(textCalls.length===3)return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
+   if(textCalls.length===4)return route.fulfill({status:200,headers,json:{state:'ready',detail:'standard_portion',portionGrams:35,estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}}});
    return route.fulfill({status:200,headers,json:{state:'ready',estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}}});
   }
   apiCalls.push({body,authorization:request.headers().authorization});
@@ -81,7 +85,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-apple-')){appleWatchers.add(fn);fn(appleDocs());return ()=>appleWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-')){journal.set(path,{...journal.get(path),...value});persistFixture();}}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-apple-')){appleWatchers.add(fn);fn(appleDocs());return ()=>appleWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -256,12 +260,17 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('input[name=night]').inputValue(),'405');
 
  await page.getByRole('button',{name:'Mental',exact:true}).click();
+ await page.getByLabel('Journée',{exact:true}).fill(yesterday);
+ assert.equal(await page.locator('[name=meditation]').count(),0);
+ await page.getByText('17 / 25 · Déclaré',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Aujourd’hui',exact:true}).click();
+ await page.getByLabel('Méditation',{exact:false}).waitFor();
  await page.locator('select[name=cognitive]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor({timeout:4000});
+ await page.getByText('6,3 / 25 · Provisoire',{exact:true}).waitFor({timeout:4000});
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  const mentalTile=page.locator('.lg-tile.mental');
- assert.match(await mentalTile.innerText(),/8\/25/);
+ assert.match(await mentalTile.innerText(),/6,3\/25/);
  await mentalTile.getByText('Provisoire',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
  await page.getByRole('heading',{name:'Activité',exact:true}).waitFor();
@@ -294,7 +303,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('.lg-tile.mobility').getByText('Éveil du corps enregistré',{exact:true}).waitFor();
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
- await page.getByText('52 % renseigné',{exact:true}).waitFor();
+ await page.getByText('50 % renseigné',{exact:true}).waitFor();
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
  const stack=await lastDay.locator('[data-lg-segment]').evaluateAll(parts=>parts.map(p=>({height:p.getBoundingClientRect().height,top:p.getBoundingClientRect().top,color:getComputedStyle(p).getPropertyValue('--lg-accent').trim()})));
  assert.ok(stack.length>=2);
@@ -303,8 +312,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.notEqual(stack[0].color,stack[1].color);
 
  const points=Number((await dietCard.locator('.lg-bubble strong').innerText()).split('/')[0].replace(',','.'));
- assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(24+12.5+8+points));
- assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion']);
+ assert.ok(Math.abs(Number((await gauge.locator('strong').innerText()).replace(',','.'))-(24+12.5+6.25+points))<=0.100001,'les valeurs de la bulle sont arrondies à un chiffre, le score total conserve les points exacts');
+ assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion','mental-meditation']);
  assert.match(await page.locator('[data-lg-nutrition-trend]').innerText(),/Glucides : au-dessus/);
  await page.getByRole('button',{name:'Entraînement prévu : Endurance',exact:true}).click();
  assert.equal(await page.locator('[name=done]').evaluate(el=>document.activeElement===el),true);
@@ -505,11 +514,18 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('[name=done]').inputValue(),'yes');
  assert.equal(await page.locator('[name=plan]').inputValue(),'yoga');
  await nav.getByRole('button',{name:'Mental',exact:true}).click();
- await page.getByText('1 réponse sur 3 enregistrée. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
+ await page.getByText('1 réponse sur 4 enregistrée. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=cognitive]').inputValue(),'yes');
  assert.equal(await page.locator('[name=social]').inputValue(),'');
  assert.equal(await page.locator('[name=emotion]').inputValue(),'');
- await page.getByText('8 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.getByText('6,3 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.locator('[name=meditation]').selectOption('yes');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.reload();
+ await nav.getByRole('button',{name:'Mental',exact:true}).click();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=meditation]').inputValue(),'yes');
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-chart').getByText('38 g',{exact:true}).waitFor();
  await page.locator('#pn-list').getByText('Apports estimés pour une portion standard (env. 120 g) · modifiables',{exact:true}).waitFor();
@@ -571,7 +587,24 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('#pn-name').fill('1 Ferrero Rocher');
  await page.locator('#pn-name-estimate').waitFor({state:'visible'});
  assert.match(await page.locator('#pn-name-estimate').innerText(),/1 Ferrero Rocher/);
+ // Une récupération du jeton Firebase qui ne rend jamais la main doit libérer le bouton.
+ await page.evaluate(()=>{
+  const user=window.firebase.auth().currentUser;
+  window.goodGetToken=user.getIdToken;
+  window.goodTimer=window.setTimeout;
+  user.getIdToken=()=>new Promise(()=>{});
+  window.setTimeout=(f,ms,...a)=>window.goodTimer(f,ms===45000?100:ms,...a);
+ });
  await page.locator('#pn-name-estimate').click();
+ await page.locator('#pn-name-estimate-result').getByText('Le service n’a pas répondu à temps. Réessaie ou saisis les apports à la main.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pn-name-estimate').isDisabled(),false);
+ assert.equal(textCalls.length,1);
+ await page.evaluate(()=>{window.firebase.auth().currentUser.getIdToken=window.goodGetToken;window.setTimeout=window.goodTimer;});
+ await page.locator('#pn-name-estimate').click();
+ await page.locator('#pn-name-estimate-result').getByText('Estimation en cours…',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pn-name-estimate').isDisabled(),true);
+ allowText();
+ await page.locator('#pn-name-estimate-result').getByText('Estimation proposée. Vérifie les valeurs, puis enregistre le repas.',{exact:true}).waitFor();
  await page.locator('#pn-message').getByText('Estimation proposée. Vérifie les valeurs, puis enregistre le repas.',{exact:true}).waitFor();
  assert.equal(textCalls.length,2);
  assert.equal(textCalls[1].body.description,'1 Ferrero Rocher');
@@ -590,9 +623,15 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await noisettes.getByText('Apports non renseignés',{exact:true}).waitFor();
  assert.equal(await ferrero.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
  await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).click();
+ await noisettes.getByText('Estimation indisponible. Tu peux toujours saisir les apports à la main.',{exact:true}).waitFor();
+ await noisettes.getByText('Apports non renseignés',{exact:true}).waitFor();
+ await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).click();
  await noisettes.getByText(/Glucides 5,8 g/).waitFor();
- assert.equal(textCalls.length,3);
+ await noisettes.getByText(/Portion supposée : 35 g/).waitFor();
+ assert.equal(await noisettes.count(),1);
+ assert.equal(textCalls.length,4);
  assert.equal(textCalls[2].body.description,'Noisettes');
+ assert.equal(textCalls[3].body.description,'Noisettes');
  assert.equal(await noisettes.getByRole('button',{name:'Estimer les apports',exact:true}).count(),0);
  await page.reload();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
