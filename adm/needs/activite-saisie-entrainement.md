@@ -3,7 +3,7 @@ titre: Simplifier la saisie de l’entraînement
 type: us
 ---
 # US
-## Déclarer un entraînement en une seule sélection
+## LEG-0010 — Déclarer un entraînement en une seule sélection
 Priorité: haute
 En tant qu’utilisateur, je veux sélectionner un entraînement et enregistrer sans seconde déclaration fait/non fait.
 Critères d'acceptation:
