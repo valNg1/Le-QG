@@ -3,7 +3,7 @@ titre: Renommer le pilier Mobilité en Activité
 type: us
 ---
 # US
-## Renommer Mobilité en Activité, Éveil du corps et Entraînement
+## LEG-0006 — Renommer Mobilité en Activité, Éveil du corps et Entraînement
 Priorité: moyenne
 En tant que titulaire, je veux que le pilier Mobilité soit nommé Activité, avec les deux actions Éveil du corps et Entraînement, afin de distinguer l'éveil corporel de l'entraînement.
 Critères d'acceptation:
