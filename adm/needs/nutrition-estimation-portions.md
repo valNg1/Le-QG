@@ -3,7 +3,7 @@ titre: Estimer les repas saisis sans photo avec des portions standard
 type: us
 ---
 # US
-## Estimer les portions usuelles à partir d'une description
+## LEG-0008 — Estimer les portions usuelles à partir d'une description
 Priorité: haute
 En tant que titulaire, je veux obtenir une estimation des apports d'un repas décrit sans photo, même si je ne connais pas les grammes, afin de renseigner rapidement mon journal.
 Critères d'acceptation:
