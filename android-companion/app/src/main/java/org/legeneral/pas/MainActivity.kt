@@ -23,9 +23,12 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.Instant
@@ -44,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private val readSleep = HealthPermission.getReadPermission(SleepSessionRecord::class)
     private var requestedSleep = false
     private var requestedAuto = false
+    private var foregroundSleepJob: Job? = null
 
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
@@ -53,10 +57,12 @@ class MainActivity : ComponentActivity() {
             if (readSleep in granted && HealthSleepReader.readBackground in granted) {
                 show("Synchronisation automatique activée. La prochaine nuit disponible sera importée.")
             } else {
-                show("Lecture en arrière-plan non autorisée. La détection Google reste possible ; Santé Connect reste disponible en manuel.")
+                show(if (readSleep in granted) "Lecture du sommeil autorisée. Reprise automatique à l’ouverture du compagnon ; l’arrière-plan nécessite une autre autorisation."
+                    else "Lecture du sommeil non autorisée. La détection Google reste possible si vous l’activez.")
             }
             AutoSleep.trigger(this)
             refreshUi()
+            resumeAutoSleep()
             return@registerForActivityResult
         }
         val requested = if (requestedSleep) readSleep else readSteps
@@ -100,6 +106,27 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshUi()
+        resumeAutoSleep()
+    }
+
+    override fun onPause() {
+        foregroundSleepJob?.cancel()
+        foregroundSleepJob = null
+        super.onPause()
+    }
+
+    private fun resumeAutoSleep() {
+        if (!AutoSleep.enabled(this) || foregroundSleepJob?.isActive == true) return
+        val generation = AutoSleep.generation(this)
+        foregroundSleepJob = lifecycleScope.launch {
+            // Lifecycle is RESUMED after the Activity's onResume has completed.
+            // Wait until that point, and cancel on pause instead of reading in the background.
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            SleepAutoSync.run(this@MainActivity, generation, false) {
+                withContext(Dispatchers.Main.immediate) { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+            }
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshUi()
+        }
     }
 
     // ── Interface ────────────────────────────────────────────────────
@@ -249,8 +276,10 @@ class MainActivity : ComponentActivity() {
                 HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions()
             } catch (e: Exception) { emptySet() }
             if (!Auth.isSignedIn(this@MainActivity)) return@launch
-            if (AutoSleep.enabled(this@MainActivity) && try { HealthSleepReader.backgroundAvailable(this@MainActivity) } catch (_: Exception) { false }) {
-                btnAutoPermissions.visibility = if (readSleep in granted && HealthSleepReader.readBackground in granted) View.GONE else View.VISIBLE
+            if (AutoSleep.enabled(this@MainActivity)) {
+                val background = try { HealthSleepReader.backgroundAvailable(this@MainActivity) } catch (_: Exception) { false }
+                btnAutoPermissions.text = if (background) "Autoriser Santé Connect en arrière-plan" else "Autoriser la lecture du sommeil"
+                btnAutoPermissions.visibility = if (readSleep !in granted || background && HealthSleepReader.readBackground !in granted) View.VISIBLE else View.GONE
             }
             if (readSteps in granted) {
                 btnSync.visibility = View.VISIBLE
@@ -281,6 +310,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun doLogout() {
+        foregroundSleepJob?.cancel()
+        foregroundSleepJob = null
         AutoSleep.logout(this)
         stopGoogleSleep(silent = true)
         Auth.signOut(this)
@@ -299,6 +330,8 @@ class MainActivity : ComponentActivity() {
     private fun toggleAutoSleep() {
         if (!Auth.isSignedIn(this)) return
         if (AutoSleep.enabled(this)) {
+            foregroundSleepJob?.cancel()
+            foregroundSleepJob = null
             AutoSleep.disable(this)
             show("Synchronisation automatique désactivée. L'import manuel reste disponible.")
             refreshUi()
@@ -314,16 +347,22 @@ class MainActivity : ComponentActivity() {
         if (!AutoSleep.enabled(this)) return
         lifecycleScope.launch {
             try {
-                if (HealthSleepReader.backgroundAvailable(this@MainActivity)) {
-                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
-                    val required = setOf(readSleep, HealthSleepReader.readBackground)
-                    if (!client.permissionController.getGrantedPermissions().containsAll(required)) {
-                        requestedAuto = true
-                        permissionLauncher.launch(required)
-                    } else AutoSleep.trigger(this@MainActivity)
-                } else {
-                    show("Lecture Santé Connect en arrière-plan indisponible sur cet appareil. Activez la détection Google pour l'import automatique.")
+                val background = HealthSleepReader.backgroundAvailable(this@MainActivity)
+                if (HealthConnectClient.getSdkStatus(this@MainActivity) != HealthConnectClient.SDK_AVAILABLE) {
+                    show("Santé Connect indisponible. La détection Google reste possible.")
                     AutoSleep.trigger(this@MainActivity)
+                    resumeAutoSleep()
+                    return@launch
+                }
+                val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                val required = if (background) setOf(readSleep, HealthSleepReader.readBackground) else setOf(readSleep)
+                if (!client.permissionController.getGrantedPermissions().containsAll(required)) {
+                    requestedAuto = true
+                    permissionLauncher.launch(required)
+                } else {
+                    if (!background) show("Lecture en arrière-plan indisponible sur cet appareil. Reprise automatique à l’ouverture du compagnon.")
+                    AutoSleep.trigger(this@MainActivity)
+                    resumeAutoSleep()
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { show("Autorisation Santé Connect indisponible ; la détection Google reste possible.") }

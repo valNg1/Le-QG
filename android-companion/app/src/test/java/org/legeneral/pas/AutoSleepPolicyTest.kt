@@ -67,6 +67,38 @@ class AutoSleepPolicyTest {
         assertTrue(AutoSleepPolicy.shouldWrite(existing, richer, true, true))
     }
 
+    @Test fun foregroundCatchUpNeedsAutoConsentAndAnActiveActivity() {
+        assertTrue(AutoSleepPolicy.runAllowed(true, false, true))
+        assertFalse(AutoSleepPolicy.runAllowed(true, false, false))
+        assertFalse(AutoSleepPolicy.runAllowed(false, false, true))
+        assertTrue(AutoSleepPolicy.runAllowed(true, true, false))
+        assertFalse(AutoSleepPolicy.runAllowed(false, true, false))
+        // Foreground needs normal sleep permission, not the additional background permission.
+        assertTrue(AutoSleepPolicy.canReadHealth(false, true, false, false))
+        assertFalse(AutoSleepPolicy.canReadHealth(true, true, false, false))
+    }
+
+    @Test fun missingExportIsDistinctFromMissingBackgroundPermission() {
+        val denied = AutoSleepPolicy.decide(true, HealthReadState.DENIED, health, null)
+        assertNull(denied.night)
+        assertTrue(denied.waiting.contains("arrière-plan"))
+        val empty = AutoSleepPolicy.decide(false, HealthReadState.READ, null, null)
+        assertNull(empty.night)
+        assertTrue(empty.waiting.contains("export"))
+        val unavailable = AutoSleepPolicy.decide(false, HealthReadState.UNAVAILABLE, null, null)
+        assertTrue(unavailable.waiting.contains("indisponible"))
+        assertEquals(health, AutoSleepPolicy.decide(false, HealthReadState.READ, health, google).night)
+        assertEquals(google, AutoSleepPolicy.decide(true, HealthReadState.DENIED, health, google).night)
+    }
+
+    @Test fun previousNightIsNotPresentedAsTodaysAndGoogleRemainsAnEstimate() {
+        val result = AutoSleepPolicy.importStatus(google, "2026-12-25", true)
+        assertTrue(result.contains("24"))
+        assertTrue(result.contains("aujourd’hui"))
+        assertTrue(result.contains("estimation"))
+        assertTrue(AutoSleepPolicy.importStatus(health, "2026-12-24", false).contains("supprimée"))
+    }
+
     @Test fun conditionalCommitUsesExistingVersionOrRequiresAbsence() {
         val existing = JSONObject(SleepSync.commitBody("p", "uid", health, 480, "2026-12-24T07:00:00Z", true))
             .getJSONArray("writes").getJSONObject(0).getJSONObject("currentDocument")
