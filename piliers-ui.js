@@ -1,7 +1,7 @@
 /* Le Général : cockpit des habitudes privées. */
 (function(root,P,N,U,H,C,S){
  'use strict';
- const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Mobilité',mental:'Mental'};
+ const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Activité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
  const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings',applePrefix='piliers-apple-';
  const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
@@ -24,8 +24,8 @@
  function progressLabel(kind,score,row){
   if(kind==='mobility'&&score.status==='partial'){
    const m=row.mobility||{};
-   if(isAnswered(m.routine))return 'Routine enregistrée : '+(m.routine?'faite':'non faite')+'. Séance '+(plannedSession[m.plan]||'prévue')+' à renseigner pour finaliser le score.';
-   if(isAnswered(m.done))return 'Séance enregistrée. Renseigne aussi la routine pour calculer le score.';
+   if(isAnswered(m.routine))return 'Éveil du corps enregistré : '+(m.routine?'fait':'non fait')+'. Entraînement '+(plannedSession[m.plan]||'prévu')+' à renseigner pour finaliser le score.';
+   if(isAnswered(m.done))return 'Entraînement enregistré. Renseigne aussi l’éveil du corps pour calculer le score.';
   }
   if(kind==='mental'&&score.status==='partial'){
    const n=answeredMental(row.mental);
@@ -315,7 +315,7 @@
     const hasScore=!loading&&!failed&&display.points!==null,score=hasScore?display.points:null;
     const interim=hasScore&&(display.provisional===true||k==='nutrition'&&display.status==='partial');
     const size=bubbleSize(score),before=prior?.pillars[k],changed=before!==undefined&&before!==score;
-    const status=loading||failed?'—':interim?(k==='mobility'?(row.mobility?.routine===true?'Routine enregistrée':'Séance enregistrée'):'Provisoire'):hasScore?(k==='nutrition'?'Repas notés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Routine enregistrée':states[item.status];
+    const status=loading||failed?'—':interim?(k==='mobility'?(row.mobility?.routine===true?'Éveil du corps enregistré':'Entraînement enregistré'):'Provisoire'):hasScore?(k==='nutrition'?'Repas notés':'Déclaré'):k==='mobility'&&item.status==='partial'&&isAnswered(row.mobility?.routine)?'Éveil du corps enregistré':states[item.status];
     const energy=k==='nutrition'&&!loading&&!failed?`<span class="lg-tile-energy" data-lg-energy title="${nutritionEnergy.partial?'Estimation partielle des apports du jour':'Énergie estimée des repas renseignés'}"><span>${nutritionEnergy.total===null?'— kcal':'≈ '+fmt(nutritionEnergy.total)+' kcal'}</span>${nutritionEnergy.total!==null&&nutritionEnergy.partial?'<small>Partiel</small>':''}</span>`:'';
     return `<button type="button" class="lg-tile ${k}${hasScore?'':' lg-tile-empty'}" data-lg-tab="${k}" style="--bubble-size:${size}px;--bubble-from:${bubbleSize(before)}px"><span class="lg-bubble-stage"><span class="lg-bubble${changed?' lg-bubble-animated':''}">${hasScore?ring(score*4,before===undefined?undefined:before===null?null:before*4)+`<strong>${fmt(score)}<small>/25</small></strong>`:'<span aria-hidden="true">+</span>'}</span></span><strong class="lg-bubble-name">${titles[k]}</strong><span class="lg-bubble-status"><span>${status}</span>${interim&&k==='mobility'?'<small class="lg-pillar-provisional">Provisoire</small>':''}${energy}</span></button>`;
    }).join('')}</div>`;
@@ -327,7 +327,7 @@
    mental:'<path d="M12 5a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 8 3m0-13a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-8 3V5m-6 7 3 2m9-2-3 2"/>'
   };
   function shortcuts(){
-   const quick=[['sleep','Nuit','night'],['nutrition','Repas','meal'],['mobility','Mobilité','routine'],['mental','Mental','social']];
+   const quick=[['sleep','Nuit','night'],['nutrition','Repas','meal'],['mobility','Activité','routine'],['mental','Mental','social']];
    return `<div class="lg-shortcuts" role="group" aria-label="Saisie rapide">${quick.map(([k,label,focus])=>`<button type="button" class="${k}" data-lg-tab="${k}" data-lg-focus="${focus}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>${label}</button>`).join('')}</div>`;
   }
  function nutritionTrend(input){
@@ -382,9 +382,9 @@
    const a=rows[selected]||{}, past=selected!==date, score=P.cockpitScore(scoredRow(selected)).pillars[tab], m=a.mobility||{}, nowSleep=a.sleep||{};
    const detailScore=loading||failed?'—':scoreLine(score);
    const progress=loading||failed?'':progressLabel(tab,score,a);
-   const planOptions=[['','Pas de séance prévue'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement'],['yoga','Assouplissement / Yoga']];
+   const planOptions=[['','Pas d’entraînement prévu'],['endurance','Endurance'],['vo2','Travail VO₂ max'],['force','Renforcement'],['yoga','Assouplissement / Yoga']];
    const form=tab==='sleep'?`<label>Cible personnelle (minutes)<input name="target" type="number" min="1" max="1440" value="${esc(nowSleep.target??(past?null:settings.target))}" required></label><label>Nuit (minutes)<input name="night" type="number" min="0" max="1440" value="${esc(nowSleep.night)}" placeholder="Saisie manuelle"></label><label>Sieste(s) du jour (minutes)<input name="nap" type="number" min="0" max="1440" value="${esc(nowSleep.nap)}"></label><p>La nuit compte le jour du réveil. </p>`:
-    tab==='mobility'?`${answer(m.routine,'Routine de mobilité','routine')}<label>Séance prévue<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Séance effectuée','done')}<p>Routine réalisée : 12,5 points. Séance réalisée : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
+    tab==='mobility'?`${answer(m.routine,'Éveil du corps','routine')}<label>Entraînement prévu<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.plan||'')?' selected':''}>${t}</option>`).join('')}</select></label>${answer(m.done,'Entraînement effectué','done')}<p>Éveil du corps réalisé : 12,5 points. Entraînement réalisé : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
     <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;

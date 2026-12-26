@@ -40,7 +40,7 @@
   const status=count===0?'missing':count<(planned?2:1)?'partial':'recorded';
   return {points:status==='recorded'?earned:null,status};
  }
- // Les points intermédiaires sont visibles dans Mobilité, mais ne complètent pas le score global.
+ // Les points intermédiaires sont visibles dans Activité, mais ne complètent pas le score global.
  function mobilityKpi(input={}){
   const final=mobilityScore(input);
   const completedRoutine=input.routine===true&&SESSION_TYPES.includes(input.plan);
@@ -131,10 +131,10 @@
   const add=(id,tab,focus,label,hint)=>out.push({id,tab,focus,label,hint});
   if(!sleep.hasNight)add('sleep','sleep','sleep-source','Renseigner ma nuit','Importe ta nuit via l’appli Android ou saisis-la à la main.');
   else if(sleep.status==='unconfigured')add('sleep-target','sleep','target','Définir ma cible de repos','Ta nuit est enregistrée. Ajoute ta cible pour la comparer.');
-  if(m.routine!==true)add('routine','mobility','routine',boolean(m.routine)?'Faire ma routine de mobilité':'Prévoir ma routine de mobilité','Une courte routine suffit pour commencer.');
+  if(m.routine!==true)add('routine','mobility','routine',boolean(m.routine)?'Faire mon éveil du corps':'Prévoir mon éveil du corps','Quelques minutes d’éveil du corps suffisent pour commencer.');
   const sessions={endurance:'Endurance',vo2:'VO₂ max',force:'Renforcement',yoga:'Assouplissement / Yoga'};
-  if(!SESSION_TYPES.includes(m.plan))add('session-plan','mobility','plan','Prévoir une séance','Choisis une séance si elle fait partie de ta journée.');
-  else if(m.done!==true)add('session','mobility','done','Séance prévue : '+sessions[m.plan],'Marque-la comme faite quand elle est terminée.');
+  if(!SESSION_TYPES.includes(m.plan))add('session-plan','mobility','plan','Prévoir un entraînement','Choisis un entraînement si tu en as prévu un aujourd’hui.');
+  else if(m.done!==true)add('session','mobility','done','Entraînement prévu : '+sessions[m.plan],'Marque-le comme effectué quand il est terminé.');
   const mentalActions=[
    ['social','Mental · activité sociale','Un petit geste simple peut faire la différence : envoie un message à un proche.'],
    ['emotion','Mental · activité émotionnelle','Note une émotion ou un moment qui t’a fait rire.'],
@@ -168,7 +168,7 @@
   if(!p.sleep.hasNight)return {id:'sleep-import',tab:'sleep',label:'Importer ma nuit',hint:'Application Android, ou saisie manuelle.',focus:'sleep-source'};
   if(p.sleep.status==='unconfigured')return {id:'sleep-target',tab:'sleep',label:'Définir ma cible de repos',hint:'Ta nuit est enregistrée. Ajoute ta cible pour la comparer.',focus:'target'};
   if(p.nutrition.points===null)return {id:'nutrition',tab:'nutrition',label:p.nutrition.status==='unconfigured'?'Choisir mon repère nutrition':'Compléter mes apports',hint:p.nutrition.status==='unconfigured'?'Compare tes apports au repère de ton choix.':'Renseigne ton dernier repas ou ses apports connus.',focus:p.nutrition.status==='unconfigured'?'reference':null};
-  if(p.mobility.points===null)return {id:'mobility',tab:'mobility',label:'Noter ma mobilité',hint:'Indique si tu as fait ta routine ou une séance prévue.',focus:'routine'};
+  if(p.mobility.points===null)return {id:'mobility',tab:'mobility',label:'Noter mon activité',hint:'Indique si tu as fait ton éveil du corps ou ton entraînement prévu.',focus:'routine'};
   if(p.mental.points===null){
    const mental=inputs.mental||{};
    const prompts=[['social','Note un appel, un message ou une rencontre.'],['emotion','As-tu pris un moment pour rire ou noter une émotion ?'],['cognitive','Lecture ou projet : note l’action que tu as faite.']];
@@ -179,7 +179,7 @@
   const low=['sleep','mobility','mental'].reduce((a,k)=>p[k].points<p[a].points?k:a,'sleep');
   if(p[low].points===25)return {id:'history',label:'Voir ma régularité',hint:'Tes quatre piliers sont renseignés aujourd’hui.'};
   if(low==='sleep')return {id:'sleep-review',tab:'sleep',label:'Voir mon écart de repos',hint:'Retrouve ta nuit et ta sieste dans le même suivi.',focus:'sleep-source'};
-  if(low==='mobility')return {id:'mobility-practice',tab:'mobility',label:'Retrouver ma routine',hint:'Vois ce que tu avais prévu et note ce qui a été fait.',focus:'routine'};
+  if(low==='mobility')return {id:'mobility-practice',tab:'mobility',label:'Retrouver mon éveil du corps',hint:'Vois ce que tu avais prévu et note ce qui a été fait.',focus:'routine'};
   const prompt=inputs.mental?.social===false?'Un message ou un appel à un proche compte.':inputs.mental?.emotion===false?'Prends un moment pour noter une émotion de la journée.':'Quelques pages de lecture ou un pas sur un projet comptent.';
   return {id:'mental-practice',tab:'mental',label:'Choisir une action pour moi',hint:prompt,focus:'social'};
  }

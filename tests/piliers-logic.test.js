@@ -180,7 +180,8 @@ test('les seules actions listées correspondent aux choses restant à faire',()=
  assert.match(actions[0].label,/endurance/i);
  assert.equal(actions[0].focus,'done');
  const empty=P.remainingActions({});
- assert.ok(empty.some(a=>a.id==='routine')&&empty.some(a=>a.id==='session-plan'));
+ assert.equal(empty.find(a=>a.id==='routine').label,'Prévoir mon éveil du corps');
+ assert.equal(empty.find(a=>a.id==='session-plan').label,'Prévoir un entraînement');
  assert.deepEqual(P.remainingActions({sleep:input.sleep,mobility:{routine:true,plan:'endurance',done:true},mental:{social:true,emotion:true,cognitive:true}}),[]);
 });
 
@@ -215,7 +216,7 @@ test('une séance de récupération yoga suit le même barème que les autres s�
   assert.deepEqual(P.cockpitScore({mobility:yoga}).pillars.mobility,P.cockpitScore({mobility:endurance}).pillars.mobility);
  }
  const action=P.remainingActions({mobility:pending}).find(x=>x.id==='session');
- assert.equal(action.label,'Séance prévue : Assouplissement / Yoga');
+ assert.equal(action.label,'Entraînement prévu : Assouplissement / Yoga');
  assert.equal(P.dayScore({mobility:{routine:true,plan:'',done:null}}).pillars.mobility.points,12.5);
 });
 

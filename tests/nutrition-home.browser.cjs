@@ -113,7 +113,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.goto(origin);
  await page.getByRole('heading',{name:'Performance durable'}).waitFor();
  const nav=page.getByRole('navigation',{name:'Les quatre piliers'});
- assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Nutrition','Mobilité','Mental']);
+ assert.deepEqual(await nav.getByRole('button').allTextContents(),['Accueil','Sommeil','Nutrition','Activité','Mental']);
  assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),'fixed');
  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
 
@@ -170,7 +170,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
 
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  const shortcuts=page.getByRole('group',{name:'Saisie rapide'});
- assert.deepEqual(await shortcuts.getByRole('button').allTextContents().then(x=>x.map(s=>s.trim())),['Nuit','Repas','Mobilité','Mental']);
+ assert.deepEqual(await shortcuts.getByRole('button').allTextContents().then(x=>x.map(s=>s.trim())),['Nuit','Repas','Activité','Mental']);
  await shortcuts.getByRole('button',{name:'Repas',exact:true}).click();
  await page.getByRole('heading',{name:'Déclarer un repas',exact:true}).waitFor();
  await page.getByRole('button',{name:'Annuler',exact:true}).click();
@@ -211,7 +211,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByRole('heading',{name:'Sommeil',exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  await dietCard.getByText('Provisoire',{exact:true}).waitFor();
- for(const [key,name] of [['nutrition','Nutrition'],['mobility','Mobilité'],['mental','Mental']]){
+ for(const [key,name] of [['nutrition','Nutrition'],['mobility','Activité'],['mental','Mental']]){
   await quadrant.locator('.lg-tile.'+key).click();
   await page.getByRole('heading',{name,exact:true}).waitFor();
   if(key==='nutrition'){await page.getByRole('button',{name:'+ Repas / boisson',exact:true}).and(page.locator(':enabled')).waitFor();await page.getByText(/Points par repas/).click();await page.getByText(/Petit déjeuner ·.*6,25/).waitFor();}
@@ -228,7 +228,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.ok(await page.locator('[data-lg-history-point][data-missing]').count()>0);
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),7);
- assert.deepEqual(await page.locator('.lg-history-legend li').allTextContents(),['Sommeil','Nutrition','Mobilité','Mental']);
+ assert.deepEqual(await page.locator('.lg-history-legend li').allTextContents(),['Sommeil','Nutrition','Activité','Mental']);
  const oldDay=page.locator('[data-lg-history-point]').nth(5);
  const lastDay=page.locator('[data-lg-history-point]').last();
  assert.ok(await lastDay.locator('[data-lg-segment="nutrition"]').count());
@@ -263,19 +263,23 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const mentalTile=page.locator('.lg-tile.mental');
  assert.match(await mentalTile.innerText(),/8\/25/);
  await mentalTile.getByText('Provisoire',{exact:true}).waitFor();
- await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
+ await page.getByRole('heading',{name:'Activité',exact:true}).waitFor();
+ await page.getByLabel('Éveil du corps',{exact:false}).waitFor();
+ await page.getByLabel('Entraînement prévu',{exact:false}).waitFor();
+ await page.getByLabel('Entraînement effectué',{exact:false}).waitFor();
  await page.locator('select[name=routine]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
- await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
  await page.locator('select[name=plan]').selectOption('endurance');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
- await page.getByText('Routine enregistrée : faite. Séance d’endurance à renseigner pour finaliser le score.',{exact:true}).waitFor();
+ await page.getByText('Éveil du corps enregistré : fait. Entraînement d’endurance à renseigner pour finaliser le score.',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await page.locator('.lg-tile.mobility').getByText('Routine enregistrée',{exact:true}).waitFor();
+ await page.locator('.lg-tile.mobility').getByText('Éveil du corps enregistré',{exact:true}).waitFor();
  assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
  await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
  await page.getByText('52 % renseigné',{exact:true}).waitFor();
@@ -290,11 +294,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await gauge.locator('strong').innerText(),new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(24+12.5+8+points));
  assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion']);
  assert.match(await page.locator('[data-lg-nutrition-trend]').innerText(),/Glucides : au-dessus/);
- await page.getByRole('button',{name:'Séance prévue : Endurance',exact:true}).click();
+ await page.getByRole('button',{name:'Entraînement prévu : Endurance',exact:true}).click();
  assert.equal(await page.locator('[name=done]').evaluate(el=>document.activeElement===el),true);
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
 
- await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
  await page.locator('[name=done]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -303,9 +307,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('[name=done]').selectOption('');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
- await page.getByText('Routine enregistrée : faite. Séance d’assouplissement / yoga à renseigner pour finaliser le score.',{exact:true}).waitFor();
+ await page.getByText('Éveil du corps enregistré : fait. Entraînement d’assouplissement / yoga à renseigner pour finaliser le score.',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await page.getByRole('button',{name:'Séance prévue : Assouplissement / Yoga',exact:true}).click();
+ await page.getByRole('button',{name:'Entraînement prévu : Assouplissement / Yoga',exact:true}).click();
  await page.locator('[name=done]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('25 / 25 · Déclaré').waitFor();
@@ -484,7 +488,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.locator('input[name=night]:enabled').waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'400');
- await nav.getByRole('button',{name:'Mobilité',exact:true}).click();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
  assert.equal(await page.locator('[name=done]').inputValue(),'yes');
  assert.equal(await page.locator('[name=plan]').inputValue(),'yoga');
