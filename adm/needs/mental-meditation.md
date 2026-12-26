@@ -3,7 +3,7 @@ titre: Ajouter la méditation au pilier Mental
 type: us
 ---
 # US
-## Déclarer une activité de méditation
+## LEG-0007 — Déclarer une activité de méditation
 Priorité: moyenne
 En tant que titulaire, je veux pouvoir déclarer une activité de méditation dans la section Mental, afin de suivre cette pratique.
 Critères d'acceptation:
