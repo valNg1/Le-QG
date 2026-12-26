@@ -3,7 +3,7 @@ titre: Fiabiliser la synchronisation automatique Sleep
 type: us
 ---
 # US
-## Préférer la nuit Sleep détaillée à une estimation concurrente
+## LEG-0011 — Préférer la nuit Sleep détaillée à une estimation concurrente
 Priorité: haute
 En tant qu’utilisateur, je veux retrouver automatiquement la nuit provenant de Sleep as Android, afin de disposer des phases transmises par Santé Connect.
 Critères d'acceptation:
