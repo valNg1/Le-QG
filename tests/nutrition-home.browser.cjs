@@ -275,8 +275,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
  await page.getByRole('heading',{name:'Activité',exact:true}).waitFor();
  await page.getByLabel('Éveil du corps',{exact:false}).waitFor();
- await page.getByLabel('Entraînement prévu',{exact:false}).waitFor();
- await page.getByLabel('Entraînement effectué',{exact:false}).waitFor();
+ await page.locator('[name=plan]').waitFor();
+ assert.equal(await page.locator('[name=plan]').evaluate(el=>el.parentElement.firstChild.textContent),'Entraînement');
+ assert.equal(await page.locator('[name=done]').count(),0);
  assert.deepEqual(await page.locator('[name=routine] option').allTextContents(),['Non renseigné','Routine matinale simple','Yoga','Non fait']);
  assert.equal(await page.locator('[name=plan] option').first().textContent(),'Choisir un entraînement');
  assert.equal(await page.locator('[name=plan]').inputValue(),'');
@@ -297,43 +298,30 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
  await page.locator('select[name=plan]').selectOption('endurance');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
- await page.getByText('Éveil du corps enregistré : fait. Entraînement d’endurance à renseigner pour finaliser le score.',{exact:true}).waitFor();
+ await page.getByText('25 / 25 · Déclaré',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await page.locator('.lg-tile.mobility').getByText('Éveil du corps enregistré',{exact:true}).waitFor();
- assert.match(await page.locator('.lg-tile.mobility').innerText(),/12,5\/25/);
- await page.locator('.lg-tile.mobility').getByText('Provisoire',{exact:true}).waitFor();
- await page.getByText('50 % renseigné',{exact:true}).waitFor();
+ assert.match(await page.locator('.lg-tile.mobility').innerText(),/25\/25/);
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
  const stack=await lastDay.locator('[data-lg-segment]').evaluateAll(parts=>parts.map(p=>({height:p.getBoundingClientRect().height,top:p.getBoundingClientRect().top,color:getComputedStyle(p).getPropertyValue('--lg-accent').trim()})));
  assert.ok(stack.length>=2);
  assert.ok(stack.every(p=>p.height>0));
  assert.ok(stack[0].top>stack[1].top,'Sommeil et Nutrition sont empilés, pas juxtaposés');
  assert.notEqual(stack[0].color,stack[1].color);
-
  const points=Number((await dietCard.locator('.lg-bubble strong').innerText()).split('/')[0].replace(',','.'));
- assert.ok(Math.abs(Number((await gauge.locator('strong').innerText()).replace(',','.'))-(24+12.5+6.25+points))<=0.100001,'les valeurs de la bulle sont arrondies à un chiffre, le score total conserve les points exacts');
- assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['session','mental-social','mental-emotion','mental-meditation']);
+ assert.ok(Math.abs(Number((await gauge.locator('strong').innerText()).replace(',','.'))-(24+25+6.25+points))<=0.100001);
+ assert.deepEqual(await page.locator('[data-lg-task]').evaluateAll(nodes=>nodes.map(el=>el.dataset.lgTask)),['mental-social','mental-emotion','mental-meditation']);
  assert.match(await page.locator('[data-lg-nutrition-trend]').innerText(),/Glucides : au-dessus/);
- await page.getByRole('button',{name:'Entraînement prévu : Endurance',exact:true}).click();
- assert.equal(await page.locator('[name=done]').evaluate(el=>document.activeElement===el),true);
- await nav.getByRole('button',{name:'Accueil',exact:true}).click();
-
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'morning');
- await page.locator('[name=done]').selectOption('yes');
+ await page.locator('[name=plan]').selectOption('');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('25 / 25 · Déclaré').waitFor();
- await page.locator('[name=plan]').selectOption({label:'Assouplissement / Yoga'});
- await page.locator('[name=done]').selectOption('');
- await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
- await page.getByText('Éveil du corps enregistré : fait. Entraînement d’assouplissement / yoga à renseigner pour finaliser le score.',{exact:true}).waitFor();
+ await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
- await page.getByRole('button',{name:'Entraînement prévu : Assouplissement / Yoga',exact:true}).click();
- await page.locator('[name=done]').selectOption('yes');
+ await page.getByRole('button',{name:'Noter un entraînement',exact:true}).click();
+ assert.equal(await page.locator('[name=plan]').evaluate(el=>document.activeElement===el),true);
+ await page.locator('[name=plan]').selectOption({label:'Assouplissement / Yoga'});
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
- await page.getByText('25 / 25 · Déclaré').waitFor();
+ await page.getByText('25 / 25 · Déclaré',{exact:true}).waitFor();
  await page.getByText(/Cette semaine :.*Assouplissement \/ Yoga 1/).waitFor();
 
  await page.getByRole('button',{name:'Nutrition',exact:true}).click();
@@ -395,6 +383,11 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.evaluate(()=>window.syncNight({source:'health-connect',awake:20,light:190,deep:120,rem:90}));
  await page.locator('.sleep-phase-card.deep').getByText('2 h 00',{exact:true}).waitFor();
  await page.locator('.sleep-phase-card.rem').getByText('1 h 30',{exact:true}).waitFor();
+ // The owner-document listener updates the real mobile Sommeil view without a reload.
+ await page.evaluate(()=>window.syncNight({source:'health-connect',origin:'sleep-as-android',start:'2026-12-24T23:00:00Z',end:'2026-12-25T06:30:00Z',awake:30,light:190,deep:120,rem:90,timeline:[{stage:'deep',startOffsetSeconds:0,endOffsetSeconds:7200},{stage:'rem',startOffsetSeconds:18000,endOffsetSeconds:23400}]}));
+ await page.locator('.sleep-source-badge').getByText('Sleep as Android · Santé Connect',{exact:true}).waitFor();
+ assert.equal(await page.locator('[data-stage=deep]').count(),1);
+ assert.equal(await page.locator('[data-stage=rem]').count(),1);
  await page.evaluate(()=>window.syncNight());
  await page.locator('.sleep-source-badge').getByText('Santé Connect',{exact:true}).waitFor();
  if(!await page.locator('[data-lg-sources]').evaluate(el=>el.open))await page.locator('[data-lg-sources] summary').click();
@@ -511,7 +504,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  assert.equal(await page.locator('[name=night]').inputValue(),'400');
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
  assert.equal(await page.locator('[name=routine]').inputValue(),'morning');
- assert.equal(await page.locator('[name=done]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=done]').count(),0);
  assert.equal(await page.locator('[name=plan]').inputValue(),'yoga');
  await nav.getByRole('button',{name:'Mental',exact:true}).click();
  await page.getByText('1 réponse sur 4 enregistrée. Les réponses manquantes ne valent pas zéro.',{exact:true}).waitFor();
@@ -656,6 +649,33 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#lg-detail-score').getByText(/\d.*25.*Provisoire/).waitFor();
  assert.equal(await proposal.isVisible(),false);
+ // Un ancien entraînement prévu n'est pas crédité en enregistrant seulement l'éveil.
+ await page.evaluate(()=>{
+  const journal=new Map(JSON.parse(sessionStorage.getItem('uat-journal')));
+  const path='users/fake-user/data/piliers-v1-'+HealthLogic.lastDays(new Date(),1)[0];
+  journal.set(path,{...journal.get(path),mobility:{routine:true,routineType:'morning',plan:'force',done:null}});
+  sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));
+ });
+ await page.reload();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
+ await page.getByText('Ancien entraînement prévu : Renforcement · non confirmé.',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(),'');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(),'');
+ await page.locator('[name=plan]').selectOption('force');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('25 / 25 · Déclaré',{exact:true}).waitFor();
+ // L'entraînement seul rapporte 12,5 points sans déclarer l'éveil à la place de l'utilisateur.
+ await page.locator('[name=routine]').selectOption('');
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
+ await page.reload();
+ await nav.getByRole('button',{name:'Activité',exact:true}).click();
+ await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(),'force');
+ assert.equal(await page.locator('[name=routine]').inputValue(),'');
+ await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);
 });

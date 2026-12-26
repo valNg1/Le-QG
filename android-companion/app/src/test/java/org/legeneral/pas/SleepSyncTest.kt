@@ -116,4 +116,18 @@ class SleepSyncTest {
         assertEquals(emptyMap<String,Long>(), SleepSync.stageMinutes(start,end,listOf(StageWindow(start,end,"unknown"))))
     }
 
+    @Test fun verifiedSleepWithRealPhasesWinsAgainstLongerGenericDuplicateButNotShortFragment() {
+        val start = time("2026-12-24T23:00:00Z")
+        val generic = SleepWindow(start, start.plusSeconds(8*3600), 480, timeline=listOf(StageSegment("sleeping",0,28800)))
+        val detailed = SleepWindow(start.plusSeconds(300), start.plusSeconds(7*3600+1800), 445,
+            stages=mapOf("rem" to 90L), timeline=listOf(StageSegment("rem",0,5400)), origin="sleep-as-android")
+        val now = start.plusSeconds(12*3600)
+        assertEquals("sleep-as-android", SleepSync.latest(listOf(generic,detailed),now,zone)?.origin)
+        val fragment = detailed.copy(end=start.plusSeconds(3600), minutes=55,
+            stages=mapOf("rem" to 20L), timeline=listOf(StageSegment("rem",0,1200)))
+        assertNull(SleepSync.latest(listOf(generic,fragment),now,zone)?.origin)
+        val richerOther = generic.copy(stages=mapOf("rem" to 105L), timeline=listOf(StageSegment("rem",0,6300)))
+        assertNull(SleepSync.latest(listOf(richerOther,detailed),now,zone)?.origin)
+    }
+
 }

@@ -28,9 +28,21 @@ internal object AutoSleepPolicy {
         return AutoSleepDecision(night, waiting)
     }
 
+    fun preservedSource(fields: JSONObject): Pair<String, String?> {
+        val google = fields.optJSONObject("source")?.optString("stringValue") == "google-sleep"
+        return if (google) "google-sleep" to null else "health-connect" to
+            if (fields.optJSONObject("origin")?.optString("stringValue") == "sleep-as-android") "sleep-as-android" else null
+    }
+
+    fun sourceName(night: ImportedNight): String = when {
+        night.source == "google-sleep" -> "Google (estimation)"
+        night.origin == "sleep-as-android" -> "Sleep as Android · Santé Connect"
+        else -> "Santé Connect"
+    }
+
     fun importStatus(night: ImportedNight, today: String, available: Boolean): String {
         if (!available) return "Import non recréé : la nuit a déjà été synchronisée puis supprimée."
-        val source = if (night.source == "google-sleep") "Google (estimation)" else "Santé Connect"
+        val source = sourceName(night)
         return "Nuit du ${night.day} disponible · $source." +
             if (night.day != today) " Aucune nuit d’aujourd’hui disponible pour l’instant." else ""
     }
@@ -55,9 +67,30 @@ internal object AutoSleepPolicy {
         return detailed to total
     }
 
+    /** Avoid a newly found fragment superseding an already stored complete night. */
+    private fun comparableForAutomaticUpdate(existing: JSONObject, candidate: JSONObject): Boolean {
+        fun minutes(fields: JSONObject) = fields.optJSONObject("night")?.optString("integerValue")?.toLongOrNull()
+        val oldMinutes = minutes(existing)
+        val newMinutes = minutes(candidate)
+        if (oldMinutes != null && newMinutes != null && newMinutes * 2 < oldMinutes) return false
+        if (preservedSource(existing) == preservedSource(candidate)) return true
+        // For a source change, compare the actual measurement windows when both are available.
+        // Older duration-only records retain the duration guard above.
+        fun window(fields: JSONObject): Pair<java.time.Instant,java.time.Instant>? = try {
+            val start = java.time.Instant.parse(fields.getJSONObject("start").getString("stringValue"))
+            val end = java.time.Instant.parse(fields.getJSONObject("end").getString("stringValue"))
+            if (end > start) start to end else null
+        } catch (_: Exception) { null }
+        val old = window(existing) ?: return true
+        val next = window(candidate) ?: return true
+        val overlap = java.time.Duration.between(maxOf(old.first,next.first),minOf(old.second,next.second)).seconds
+        return overlap * 2 >= java.time.Duration.between(old.first,old.second).seconds
+    }
+
     fun shouldWrite(existing: JSONObject?, candidate: JSONObject, previouslyImported: Boolean, automatic: Boolean): Boolean {
         if (existing == null) return !automatic || !previouslyImported
         if (!existing.has("night")) return true
+        if (automatic && !comparableForAutomaticUpdate(existing, candidate)) return false
         val oldGoogle = existing.optJSONObject("source")?.optString("stringValue") == "google-sleep"
         val newGoogle = candidate.optJSONObject("source")?.optString("stringValue") == "google-sleep"
         if (!oldGoogle && newGoogle) return false
@@ -67,7 +100,10 @@ internal object AutoSleepPolicy {
             val oldCoverage = coverage(existing)
             val newCoverage = coverage(candidate)
             // Prefer a complete timeline with genuine stages over a generic or shorter one.
-            if (newCoverage.first < oldCoverage.first || newCoverage.second < oldCoverage.second) return false
+            if (newCoverage.first < oldCoverage.first || newCoverage.first == oldCoverage.first && newCoverage.second < oldCoverage.second) return false
+            // A generic duplicate of equal detail must not erase verified Sleep provenance.
+            if (preservedSource(existing).second == "sleep-as-android" && preservedSource(candidate).second == null &&
+                newCoverage.first <= oldCoverage.first) return false
         }
         val keys = setOf("night", "source", "start", "end", "awake", "light", "deep", "rem", "timeline", "origin")
         return keys.any { existing.optJSONObject(it)?.toString() != candidate.optJSONObject(it)?.toString() }

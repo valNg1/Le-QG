@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 /** Same import path for background and foreground. Conditional commits protect cross-device races. */
 internal object SleepImport {
     private val lock = Mutex()
-    data class Outcome(val written: Boolean, val preserved: Boolean, val error: HttpResult? = null)
+    data class Outcome(val written: Boolean, val preserved: Boolean, val error: HttpResult? = null,
+                       val preservedSource: Pair<String, String?>? = null)
     suspend fun send(context: Context, uid: String, night: ImportedNight, automatic: Boolean,
                      permitted: suspend () -> Boolean): Outcome = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -31,7 +32,8 @@ internal object SleepImport {
                 val fields = JSONObject(body).getJSONArray("writes").getJSONObject(0).getJSONObject("update").getJSONObject("fields")
                 if (!AutoSleepPolicy.shouldWrite(existing?.fields, fields, known, automatic)) {
                     if (existing?.fields?.has("night") == true && sessionMatches() && permitted()) AutoSleep.recordImport(context, uid, night.day)
-                    return@withLock Outcome(false, existing?.fields?.has("night") == true)
+                    return@withLock Outcome(false, existing?.fields?.has("night") == true,
+                        preservedSource = existing?.fields?.let(AutoSleepPolicy::preservedSource))
                 }
                 currentCoroutineContext().ensureActive()
                 if (!sessionMatches() || !permitted()) throw CancellationException("Import no longer authorized")

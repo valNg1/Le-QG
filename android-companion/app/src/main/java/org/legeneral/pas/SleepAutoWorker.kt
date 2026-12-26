@@ -52,8 +52,9 @@ internal object SleepAutoSync {
                 status("Import différé. Réessayez si nécessaire.")
                 return if (outcome.error.code == 429 || outcome.error.code >= 500 || outcome.error.code == 409) Outcome.RETRY else Outcome.COMPLETE
             }
-            status(AutoSleepPolicy.importStatus(night, now.atZone(zone).toLocalDate().toString(), outcome.written || outcome.preserved) +
-                if (night.source == "google-sleep" && health == null) " " + decision.waiting else "")
+            val displayed = outcome.preservedSource?.let { night.copy(source=it.first, origin=it.second) } ?: night
+            status(AutoSleepPolicy.importStatus(displayed, now.atZone(zone).toLocalDate().toString(), outcome.written || outcome.preserved) +
+                if (displayed.source == "google-sleep" && health == null) " " + decision.waiting else "")
             return Outcome.COMPLETE
         } catch (e: CancellationException) {
             if (!AutoSleep.allowed(c, generation)) return Outcome.COMPLETE

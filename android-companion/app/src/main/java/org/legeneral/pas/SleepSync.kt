@@ -20,7 +20,7 @@ internal object SleepSync {
     /** Select one completed night, not a daytime nap and not multiple sources added together. */
     fun latest(records: List<SleepWindow>, now: Instant, zone: ZoneId): ImportedNight? {
         val today = now.atZone(zone).toLocalDate()
-        return records.asSequence().mapNotNull { record ->
+        val candidates = records.asSequence().mapNotNull { record ->
             val day = record.end.atZone(zone).toLocalDate()
             if (record.end <= record.start || record.end > now || day < today.minusDays(1)) return@mapNotNull null
             val windowStart = day.minusDays(1).atTime(22, 0).atZone(zone).toInstant()
@@ -31,7 +31,31 @@ internal object SleepSync {
             if (overnight < 30 || minutes !in 1..minOf(1440L, elapsed)) return@mapNotNull null
             record.end to ImportedNight(day.toString(), minutes, start = record.start, end = record.end, stages = record.stages,
                 timeline = record.timeline, origin = record.origin)
-        }.maxWithOrNull(compareBy<Pair<Instant, ImportedNight>>({ it.second.day }, { it.second.minutes }, { it.first }))?.second
+        }.map { it.second }.toList()
+        val longest = candidates.maxWithOrNull(compareBy<ImportedNight>({ it.day }, { it.minutes }, { it.end })) ?: return null
+        // A verified Sleep record for the same physical night can be slightly shorter than
+        // a generic in-bed summary. Use measured phases, not the longer generic duration.
+        // A small fragment must not replace the main session; at least half the main
+        // session window must overlap, and a richer measured timeline stays preferred.
+        return candidates.filter { candidate ->
+            candidate.day == longest.day && candidate.origin == "sleep-as-android" &&
+                detailedSeconds(candidate) >= detailedSeconds(longest) && sameMainNight(candidate, longest)
+        }.maxWithOrNull(compareBy<ImportedNight>({ detailedSeconds(it) }, { it.minutes }, { it.end })) ?: longest
+    }
+
+    private fun detailedSeconds(night: ImportedNight): Long {
+        val measured = setOf("awake", "light", "deep", "rem")
+        return if (night.timeline.isNotEmpty()) night.timeline.filter { it.stage in measured }.sumOf { it.endOffsetSeconds - it.startOffsetSeconds }
+            else night.stages.filterKeys { it in measured }.values.sum() * 60
+    }
+
+    private fun sameMainNight(candidate: ImportedNight, main: ImportedNight): Boolean {
+        val a = candidate.start ?: return false
+        val b = candidate.end ?: return false
+        val c = main.start ?: return false
+        val d = main.end ?: return false
+        val overlap = Duration.between(maxOf(a,c),minOf(b,d)).seconds
+        return overlap * 2 >= Duration.between(c,d).seconds
     }
 
     /** Pick one night, preferring Health Connect when both cover the same wake date. */

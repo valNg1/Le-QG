@@ -452,7 +452,7 @@ class MainActivity : ComponentActivity() {
                     if (night.source == "health-connect") HealthSleepReader.canRead(this@MainActivity, false)
                     else GoogleSleep.allowed(this@MainActivity) && GoogleSleep.prefs(this@MainActivity).getString("owner", null) == uid
                 }
-                val source = if (night.source == "google-sleep") "Google (estimation)" else "Santé Connect"
+                val source = AutoSleepPolicy.sourceName(night)
                 if (result.preserved) show("Une nuit est déjà synchronisée pour cette date. Elle reste disponible.")
                 else if (result.written) {
                     show("Nuit du ${night.day} synchronisée : ${night.minutes / 60} h %02d · $source. Retrouvez-la dans Le Général › Sommeil.".format(night.minutes % 60))

@@ -99,6 +99,34 @@ class AutoSleepPolicyTest {
         assertTrue(AutoSleepPolicy.importStatus(health, "2026-12-24", false).contains("supprimée"))
     }
 
+    @Test fun actualSleepPhasesUpgradeGenericLongerCoverage() {
+        val generic = withTimeline(fields(health.copy(stages=emptyMap(), minutes=480)), listOf(Triple("sleeping",0L,28800L)))
+        val detailed = withTimeline(fields(health.copy(origin="sleep-as-android",minutes=445)), listOf(Triple("rem",0L,5400L)))
+        assertTrue(AutoSleepPolicy.shouldWrite(generic,detailed,true,true))
+        assertFalse(AutoSleepPolicy.shouldWrite(detailed,generic,true,true))
+    }
+
+    @Test fun laterShortSleepFragmentCannotReplaceWholeStoredNight() {
+        val generic = fields(health.copy(stages=emptyMap(),minutes=480))
+        val short = withTimeline(fields(health.copy(minutes=55,origin="sleep-as-android")), listOf(Triple("rem",0L,1200L)))
+        assertFalse(AutoSleepPolicy.shouldWrite(generic,short,true,true))
+        assertFalse(AutoSleepPolicy.shouldWrite(fields(google.copy(minutes=480)),short,true,true))
+        val a = java.time.Instant.parse("2026-12-24T00:00:00Z")
+        val b = a.plusSeconds(8*3600)
+        val whole = fields(health.copy(stages=emptyMap(),minutes=480,start=a,end=b))
+        val disjoint = fields(health.copy(minutes=445,origin="sleep-as-android",start=b,end=b.plusSeconds(445*60L)))
+        assertFalse(AutoSleepPolicy.shouldWrite(whole,disjoint,true,true))
+    }
+
+    @Test fun preservedRecordKeepsItsOwnSourceNotCandidateFallback() {
+        val old = fields(health.copy(origin="sleep-as-android"))
+        val retained = AutoSleepPolicy.preservedSource(old)
+        assertEquals("health-connect",retained.first)
+        assertEquals("sleep-as-android",retained.second)
+        assertTrue(AutoSleepPolicy.importStatus(health.copy(origin="sleep-as-android"),"2026-12-24",true).contains("Sleep as Android"))
+        assertEquals("google-sleep" to null,AutoSleepPolicy.preservedSource(fields(google)))
+    }
+
     @Test fun conditionalCommitUsesExistingVersionOrRequiresAbsence() {
         val existing = JSONObject(SleepSync.commitBody("p", "uid", health, 480, "2026-12-24T07:00:00Z", true))
             .getJSONArray("writes").getJSONObject(0).getJSONObject("currentDocument")
