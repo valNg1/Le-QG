@@ -12,3 +12,5 @@ Critères d'acceptation:
 - Les actions du jour et libellés de suivi sont cohérents avec la nouvelle terminologie.
 - Le barème actuel reste strictement inchangé : 12,5 points par action réalisée, 25 points au maximum ; les règles de repos, de Yoga et de données manquantes sont préservées.
 - Les données enregistrées avant la modification restent lisibles ; aucun changement de clé de stockage ni migration.
+- Éveil du corps : choix Routine matinale simple ou Yoga ; un éveil déclaré reste crédité de 12,5 points, quel que soit le choix. L'état non renseigné et non fait reste distinct. Les anciennes déclarations sans type sont conservées sans inventer un type.
+- Entraînement : retirer le libellé Pas d’entraînement prévu ; utiliser une invitation neutre à choisir, sans sélectionner automatiquement une activité. Les types déjà proposés sont conservés.
