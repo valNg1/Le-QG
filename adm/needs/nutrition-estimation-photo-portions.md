@@ -3,7 +3,7 @@ titre: Éviter les refus de portion sur les repas photographiés
 type: us
 ---
 # US
-## Estimer les portions usuelles d'un repas photographié
+## LEG-0009 — Estimer les portions usuelles d'un repas photographié
 Priorité: haute
 En tant que titulaire, je veux obtenir une estimation des apports d'un repas photographié reconnaissable sans devoir le peser.
 Critères d'acceptation:
