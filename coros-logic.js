@@ -140,5 +140,7 @@
  const emptyReason=(text,date)=>typeof text==='string'&&text.includes(date)?'unknown_format':'no_night';
  const emptyMessage=reason=>(({unknown_format:'COROS a répondu pour aujourd’hui, mais dans un format que Le Général ne sait pas lire.',
   no_night:'COROS ne renvoie aucune nuit pour aujourd’hui. Synchronise ta montre dans l’appli COROS, puis réessaie.'})[reason]||'Aucune nuit COROS exploitable pour aujourd’hui.')+' Les données existantes sont conservées.';
- return {parseOverview,parseStages,validDate,clean,preferred,errorMessage,emptyReason,emptyMessage};
+ const AUTO_SYNC_DELAY=15*60000;
+ const shouldAutoSync=({now,lastAttempt,hidden,enabled,busy,hasNight}={})=>enabled===true&&!hidden&&!busy&&!hasNight&&now-lastAttempt>=AUTO_SYNC_DELAY;
+ return {AUTO_SYNC_DELAY,shouldAutoSync,parseOverview,parseStages,validDate,clean,preferred,errorMessage,emptyReason,emptyMessage};
 });

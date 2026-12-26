@@ -45,7 +45,7 @@
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let previousScores=null,appleImports={},appleUnavailable=false,unwatchApple=null,qualityPeriod=7,qualitySelection=null,sourcesOpen=false;
-  let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false;
+  let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false,corosAuto=false,corosAttempt=0,corosTimer=null;
   let nutritionEnergy=N.energySummary([]);
   let tab='home',period='7',metric='global',selected=date,closed=false,view=null,rows={},settings={},loading=true,failed=false,error='',saving=false,dirty=false,request=0,nutritionCount=0,syncTimer=null,unwatch=null,unwatchSleep=null,imports={},sleepUnavailable=false;
   const nutritionApi=el.dataset.nutritionApi;
@@ -99,7 +99,7 @@
    return '<section aria-label="Connexion COROS"><h3>COROS</h3><p>Importe les nuits de ta montre COROS (Android ou iPhone). Seuls le sommeil et les phases sont lus ; tes autres données restent intactes.</p><div class="lg-sleep-actions">'+
     (corosConnected?'<button type="button" data-lg-coros-sync'+(corosBusy?' disabled':'')+'>Synchroniser ma nuit COROS</button> <button type="button" data-lg-coros-disconnect'+(corosBusy?' disabled':'')+'>Déconnecter COROS</button>':
     '<button type="button" data-lg-coros-connect'+(corosBusy?' disabled':'')+'>Connecter mon compte COROS</button>')+
-    '</div><p role="status">'+esc(corosMessage||(corosConnected?'Connexion active : synchronisation à l’ouverture du Général.':'Aucune donnée COROS sans ton autorisation.'))+'</p></section>';
+    '</div><p role="status">'+esc(corosMessage||(corosConnected?'Connexion active : Le Général cherche ta nuit à l’ouverture, puis toutes les 15 minutes tant qu’il est affiché.':'Aucune donnée COROS sans ton autorisation.'))+'</p></section>';
   }
   function updateCorosControls(){const node=el.querySelector('[data-lg-coros-controls]');if(valid()&&node)node.innerHTML=corosControls();}
   function watchCoros(){
@@ -113,6 +113,7 @@
   }
   async function syncCoros(manual=false){
    if(!valid()||corosBusy||!corosConnected)return;
+   corosAuto=true;corosAttempt=now().getTime();
    corosBusy=true;corosMessage='Synchronisation COROS…';updateCorosControls();
    try{
     const day=date;if(!valid())return;
@@ -135,7 +136,7 @@
     });
     if(!valid())return;
     if(written){corosImports={...corosImports,[day]:clean};corosMessage='Nuit COROS synchronisée.';updateSleepView();}
-   }catch(e){if(valid())corosMessage=corosError(e);}
+   }catch(e){if(e?.message==='reconnect_required')corosAuto=false;if(valid())corosMessage=corosError(e);}
    finally{corosBusy=false;updateCorosControls();}
   }
   async function connectCoros(){
@@ -156,6 +157,7 @@
    if(!valid()||corosBusy||!corosConnected||!confirm('Déconnecter COROS ? Les nuits déjà importées restent enregistrées.'))return;
    corosBusy=true;updateCorosControls();
    try{
+    corosAuto=false;
     await own().doc(corosPrefs).set({enabled:false});
     if(!valid())return;
     const r=await corosRequest({action:'disconnect'});if(!valid())return;
@@ -163,6 +165,22 @@
    }catch(e){if(valid())corosMessage=corosError(e);}
    finally{corosBusy=false;updateCorosControls();}
   }
+  // The watch often reaches COROS after the page was opened: keep looking for tonight's sleep.
+  async function resumeCoros(){
+   if(!valid()||loading||failed||date!==H.dateKey(now()))return;
+   if(!C.shouldAutoSync({now:now().getTime(),lastAttempt:corosAttempt,hidden:document.hidden,enabled:corosAuto,busy:corosBusy,hasNight:!!corosImports[date]}))return;
+   corosAttempt=now().getTime();
+   if(!corosConnected){
+    corosBusy=true;
+    try{
+     const status=await corosRequest({action:'status'});if(!valid())return;
+     corosConnected=status.connected===true;corosAuto=corosConnected;corosMessage='';
+    }catch(e){if(valid())corosMessage=corosError(e);}
+    finally{corosBusy=false;updateCorosControls();}
+   }
+   if(corosConnected)await syncCoros(false);
+  }
+  const wakeCoros=()=>{void resumeCoros();};
   async function prepareCoros(){
    if(corosPrepared||!valid())return;corosPrepared=true;watchCoros();
    const url=new URL(location.href),state=url.searchParams.get('state'),oauth=/^lgc_[A-Za-z0-9_-]{43}$/.test(state||'');
@@ -179,7 +197,8 @@
     }else{
      const pref=await own().doc(corosPrefs).get();
      if(!valid()||pref.data()?.enabled!==true)return;
-     const status=await corosRequest({action:'status'});if(!valid())return;corosConnected=status.connected===true;
+     corosAuto=true;corosAttempt=now().getTime();
+     const status=await corosRequest({action:'status'});if(!valid())return;corosConnected=status.connected===true;corosAuto=corosConnected;
     }
    }catch(e){if(valid())corosMessage=corosError(e);}
    finally{corosBusy=false;updateCorosControls();}
@@ -527,8 +546,9 @@
   document.addEventListener('visibilitychange',queueNutritionRefresh);
   window.addEventListener('pageshow',queueNutritionRefresh);
   window.addEventListener('focus',queueNutritionRefresh);
+  document.addEventListener('visibilitychange',wakeCoros);window.addEventListener('pageshow',wakeCoros);corosTimer=setInterval(wakeCoros,60000);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);clearInterval(corosTimer);document.removeEventListener('visibilitychange',wakeCoros);window.removeEventListener('pageshow',wakeCoros);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
 })(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic,window.SleepDashboard);

@@ -76,3 +76,11 @@ test('an empty night is told apart from an unreadable COROS answer',()=>{
  assert.match(C.emptyMessage('no_night'),/synchronise ta montre/i);
  assert.match(C.emptyMessage(undefined),/conservées/);
 });
+
+test('relance automatique : seulement au premier plan, connecté, sans nuit et après 15 minutes',()=>{
+ const t=1000000000, base={now:t,lastAttempt:t-C.AUTO_SYNC_DELAY,hidden:false,enabled:true,busy:false,hasNight:false};
+ assert.equal(C.shouldAutoSync(base),true);
+ assert.equal(C.shouldAutoSync({...base,lastAttempt:t-C.AUTO_SYNC_DELAY+1}),false);
+ for(const change of [{hidden:true},{enabled:false},{busy:true},{hasNight:true}])assert.equal(C.shouldAutoSync({...base,...change}),false);
+ assert.equal(C.shouldAutoSync(),false);
+});
