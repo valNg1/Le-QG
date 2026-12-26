@@ -637,7 +637,11 @@ test('Android exposes sleep-first companion, manual and opt-in background permis
  assert.match(app,/AutoSleep\.disable\(this\)/);
  const worker=fs.readFileSync('android-companion/app/src/main/java/org/legeneral/pas/SleepAutoWorker.kt','utf8');
  assert.match(worker,/AutoSleep\.allowed\(c, generation\)/);
- assert.match(worker,/HealthSleepReader\.canRead\(c, true\)/);
+ assert.match(worker,/HealthSleepReader\.canRead\(c, background\)/);
+ assert.match(worker,/SleepAutoSync\.run\(applicationContext, inputData\.getString\("generation"\), true\)/);
+ assert.match(app,/SleepAutoSync\.run\(this@MainActivity, generation, false\)/);
+ assert.match(app,/override fun onPause\(\)[\s\S]*foregroundSleepJob\?\.cancel\(\)/);
+ assert.match(worker,/SleepImport\.send\(c, uid, night, true\)/);
  assert.doesNotMatch(worker,/StepsRecord|syncNow/);
  assert.match(app,/root\.addView\(btnSleep\)[\s\S]*root\.addView\(btnStepsOptions\)/);
  assert.match(app,/permissionLauncher\.launch\(setOf\(readSleep\)\)/);
