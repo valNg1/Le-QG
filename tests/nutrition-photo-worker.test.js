@@ -177,3 +177,30 @@ test('la relance ne force jamais une estimation si aucun aliment ou quantité ra
  assert.deepEqual(await A.analyzeText('2 objets',{key:'synthetic',model:'synthetic',fetch}),{detail:'not_recognized',estimate:null});
  assert.equal(requests.length,2);
 });
+
+test('une photo reconnue mais sans poids déclenche une seule relance pour une portion usuelle',async()=>{
+ const requests=[];
+ const results=[{quality:'portion_needed',portionGrams:null,protein:null,carbs:null,fat:null,fiber:null},
+ {quality:'standard_portion',portionGrams:260,protein:9,carbs:42,fat:8,fiber:5}];
+ const fetch=async(_,options)=>{
+  requests.push(JSON.parse(options.body));
+  const result=results[requests.length-1];
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+ };
+ assert.deepEqual(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:260,estimate:{protein:9,carbs:42,fat:8,fiber:5}});
+ assert.equal(requests.length,2);
+ assert.deepEqual(requests[0].input,requests[1].input);
+ assert.match(requests[1].instructions,/bowl|plate|cup/i);
+ assert.match(requests[1].instructions,/standard_portion/);
+ assert.equal(requests[1].store,false);
+});
+
+test('photo indéterminable : une seule tentative après portion_needed, aucune après not_recognized',async()=>{
+ let count=0,quality='not_recognized';
+ const fetch=async()=>{count++;return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({quality,portionGrams:null,protein:null,carbs:null,fat:null,fiber:null})}]}]});};
+ assert.deepEqual(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch}),{detail:'not_recognized',estimate:null});
+ assert.equal(count,1);
+ quality='portion_needed';
+ assert.deepEqual(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch,description:'Un plat'}),{detail:'portion_needed',estimate:null});
+ assert.equal(count,3);
+});

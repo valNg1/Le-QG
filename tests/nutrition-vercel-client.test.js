@@ -28,7 +28,7 @@ test('l’API réserve 10 analyses par compte et 40 au total sur la journée UTC
  const consent={enabled:{booleanValue:true},provider:{stringValue:'openai'},version:{integerValue:'1'}};
  const entry={date:{stringValue:d},id:{stringValue:id},hasPhoto:{booleanValue:true},photoRevision:{stringValue:revision},analysis:{mapValue:{fields:{state:{stringValue:'queued'},revision:{stringValue:revision}}}}};
  const photo={date:{stringValue:d},id:{stringValue:id},revision:{stringValue:revision},jpeg:{stringValue:'data:image/jpeg;base64,/9j/2Q=='}};
- let reservation, quotaResult=0, providerResponse;
+ let reservation, quotaResult=0, providerResponse, providerQueue=[], quotaCalls=0, providerCalls=0;
  const fetch=async(url,options)=>{
   const address=new URL(url);
   if(address.hostname==='identitytoolkit.googleapis.com')return Response.json({users:[{localId:'test-user'}]});
@@ -37,9 +37,9 @@ test('l’API réserve 10 analyses par compte et 40 au total sur la journée UTC
    const fields=doc===N.mealId(d,id)?entry:doc===N.photoId(d,id)?photo:consent;
    return Response.json({fields,updateTime:new Date(now).toISOString()});
   }
-  if(address.hostname==='api.openai.com')return Response.json(providerResponse);
+  if(address.hostname==='api.openai.com'){providerCalls++;return Response.json(providerQueue.length?providerQueue.shift():providerResponse);}
   assert.equal(address.hostname,'test.upstash.io');
-  reservation=JSON.parse(options.body);
+  quotaCalls++;reservation=JSON.parse(options.body);
   return Response.json({result:quotaResult});
  };
  const endpoint=production({NUTRITION_LIVE_ENABLED:'1',NUTRITION_FIREBASE_WEB_API_KEY:'synthetic',OPENAI_API_KEY:'synthetic',NUTRITION_OPENAI_MODEL:'synthetic',KV_REST_API_URL:'https://test.upstash.io',KV_REST_API_TOKEN:'synthetic'},fetch,()=>now);
@@ -61,6 +61,14 @@ test('l’API réserve 10 analyses par compte et 40 au total sur la journée UTC
  await endpoint(req,res);
  assert.equal(res.code,200);
  assert.deepEqual(res.body,{state:'uncertain',revision,detail:'portion_needed',estimate:null});
+ const beforeQuota=quotaCalls,beforeProvider=providerCalls;
+ providerQueue=[providerResponse,answer({quality:'standard_portion',portionGrams:220,protein:7,carbs:30,fat:6,fiber:5})];
+ await endpoint(req,res);
+ assert.equal(res.code,200);
+ assert.equal(res.body.state,'ready');
+ assert.equal(res.body.portionGrams,220);
+ assert.equal(quotaCalls-beforeQuota,1);
+ assert.equal(providerCalls-beforeProvider,2);
  providerResponse={status:'incomplete',output:[]};
  await endpoint(req,res);
  assert.equal(res.code,503);
