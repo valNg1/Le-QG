@@ -268,7 +268,19 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByLabel('Éveil du corps',{exact:false}).waitFor();
  await page.getByLabel('Entraînement prévu',{exact:false}).waitFor();
  await page.getByLabel('Entraînement effectué',{exact:false}).waitFor();
- await page.locator('select[name=routine]').selectOption('yes');
+ assert.deepEqual(await page.locator('[name=routine] option').allTextContents(),['Non renseigné','Routine matinale simple','Yoga','Non fait']);
+ assert.equal(await page.locator('[name=plan] option').first().textContent(),'Choisir un entraînement');
+ assert.equal(await page.locator('[name=plan]').inputValue(),'');
+ await page.getByLabel('Journée',{exact:true}).fill(yesterday);
+ assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=routine] option:checked').textContent(),'Fait (type non renseigné)');
+ await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Aujourd’hui',exact:true}).click();
+ await page.locator('[name=routine]').selectOption({label:'Yoga'});
+ await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
+ assert.equal(await page.locator('[name=routine]').inputValue(),'yoga');
+ await page.locator('[name=routine]').selectOption({label:'Routine matinale simple'});
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('12,5 / 25 · Déclaré',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
@@ -299,7 +311,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Accueil',exact:true}).click();
 
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
- assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=routine]').inputValue(),'morning');
  await page.locator('[name=done]').selectOption('yes');
  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
  await page.getByText('25 / 25 · Déclaré').waitFor();
@@ -489,7 +501,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.locator('input[name=night]:enabled').waitFor();
  assert.equal(await page.locator('[name=night]').inputValue(),'400');
  await nav.getByRole('button',{name:'Activité',exact:true}).click();
- assert.equal(await page.locator('[name=routine]').inputValue(),'yes');
+ assert.equal(await page.locator('[name=routine]').inputValue(),'morning');
  assert.equal(await page.locator('[name=done]').inputValue(),'yes');
  assert.equal(await page.locator('[name=plan]').inputValue(),'yoga');
  await nav.getByRole('button',{name:'Mental',exact:true}).click();
