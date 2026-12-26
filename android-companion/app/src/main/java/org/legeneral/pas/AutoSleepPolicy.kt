@@ -2,6 +2,9 @@ package org.legeneral.pas
 
 import org.json.JSONObject
 
+internal enum class HealthReadState { READ, DENIED, UNAVAILABLE }
+internal data class AutoSleepDecision(val night: ImportedNight?, val waiting: String)
+
 /** Pure consent and import policy, shared by manual and automatic sync. */
 internal object AutoSleepPolicy {
     fun allowed(owner: String?, currentUid: String?, currentGeneration: String?, jobGeneration: String?): Boolean =
@@ -9,6 +12,28 @@ internal object AutoSleepPolicy {
 
     fun canReadHealth(background: Boolean, sleep: Boolean, feature: Boolean, backgroundPermission: Boolean): Boolean =
         sleep && (!background || feature && backgroundPermission)
+
+    fun runAllowed(consented: Boolean, background: Boolean, foregroundActive: Boolean): Boolean =
+        consented && (background || foregroundActive)
+
+    /** Keep missing export, missing permission and an unavailable provider distinct. */
+    fun decide(background: Boolean, healthState: HealthReadState, health: ImportedNight?, google: ImportedNight?): AutoSleepDecision {
+        val night = SleepSync.preferred(if (healthState == HealthReadState.READ) health else null, google)
+        val waiting = when (healthState) {
+            HealthReadState.READ -> "Aucune nuit récente dans Santé Connect. Vérifiez l’export dans Sleep."
+            HealthReadState.DENIED -> if (background) "Lecture Santé Connect en arrière-plan non autorisée ou indisponible. Ouvrez le compagnon pour la reprise automatique."
+                else "Autorisez la lecture du sommeil dans Santé Connect."
+            HealthReadState.UNAVAILABLE -> "Lecture Santé Connect indisponible. Vérifiez le service et réessayez."
+        }
+        return AutoSleepDecision(night, waiting)
+    }
+
+    fun importStatus(night: ImportedNight, today: String, available: Boolean): String {
+        if (!available) return "Import non recréé : la nuit a déjà été synchronisée puis supprimée."
+        val source = if (night.source == "google-sleep") "Google (estimation)" else "Santé Connect"
+        return "Nuit du ${night.day} disponible · $source." +
+            if (night.day != today) " Aucune nuit d’aujourd’hui disponible pour l’instant." else ""
+    }
 
     /** Returns detailed and total valid coverage in seconds, not a medical quality score. */
     private fun coverage(fields: JSONObject): Pair<Long, Long> {
