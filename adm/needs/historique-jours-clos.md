@@ -3,7 +3,7 @@ titre: Clôturer visuellement les jours passés sur le graphique d'évolution
 type: us
 ---
 # US
-## Réserver les hachures aux périodes en cours
+## LEG-0014 — Réserver les hachures aux périodes en cours
 Priorité: normale
 En tant que titulaire, je veux que les journées passées du graphique d'évolution ne soient plus hachurées, afin de lire leurs points acquis comme une journée terminée.
 Critères d'acceptation:
