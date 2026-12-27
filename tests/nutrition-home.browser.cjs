@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const http=require('node:http');
 const {chromium,devices}=require('playwright');
+const {zip}=require('./sleep-file-fixture.cjs');
 
 test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
@@ -29,6 +30,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({...devices['iPhone 13'],browserName:undefined,serviceWorkers:'block'});
+ await page.clock.setFixedTime(new Date("2026-12-26T12:00:00+01:00"));
  page.setDefaultTimeout(5000);
  const origin='http://127.0.0.1:'+server.address().port;
  let allowResult;
@@ -67,6 +69,9 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
   const saved=window.saved=[];
   const scoreWrite=new Promise(resolve=>{window.finishScoreWrite=resolve;});
+  const fileWatchers=new Set(),fileImports=new Map(JSON.parse(sessionStorage.getItem('uat-sleep-files')||'[]'));
+  const fileDocs=()=>list([...fileImports].map(([key,value])=>snap('piliers-sleep-file-'+key,value)));
+  const notifyFile=()=>{sessionStorage.setItem('uat-sleep-files',JSON.stringify([...fileImports]));fileWatchers.forEach(f=>f(fileDocs()));};
   const referenceWatchers=new Set(), sleepWatchers=new Set(), corosWatchers=new Set(), appleWatchers=new Set(), mealWatchers=new Set(), imported=new Map(), corosImported=new Map(), appleImported=new Map(), photos=new Map();
   let consent=false;
   const sleepDocs=()=>list([...imported].map(([key,value])=>snap('piliers-hc-'+key,value)));
@@ -85,7 +90,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
    let start='',end='￿';
    const r={path,collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,
     startAt(k){start=k;return r;},endAt(k){end=k;return r;},
-    async set(value){if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-')){journal.set(path,{...journal.get(path),...value});persistFixture();}}, async update(){},async delete(){if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-apple-')){appleWatchers.add(fn);fn(appleDocs());return ()=>appleWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
+    async set(value){if(path.startsWith(base+'piliers-sleep-file-')){fileImports.set(path.slice((base+'piliers-sleep-file-').length),value);notifyFile();}if(path.startsWith(base+'piliers-coros-')&&path!==base+'piliers-coros-settings'){corosImported.set(path.slice((base+'piliers-coros-').length),value);notifyCoros();}if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'performance-meal-')){meals.set(path.slice(base.length),value);persistFixture();mealWatchers.forEach(f=>f(list([])));}if(path===base+'tachesPerso')saveTasks(value.items);if(path===base+'performance-nutrition-energy-goal')sessionStorage.setItem('test-energy-zone',JSON.stringify(value));if(path===base+'performance-nutrition-reference'){referenceValue=value;sessionStorage.setItem('test-nutrition-reference',JSON.stringify(value));referenceWatchers.forEach(f=>f({metadata:{fromCache:false}}));}if(path===base+'performance-nutrition-analysis-consent')consent=value.enabled;if(value.nutrition)await scoreWrite;if(path.startsWith(base+'piliers-v1-')){journal.set(path,{...journal.get(path),...value});persistFixture();}}, async update(){},async delete(){if(path.startsWith(base+'piliers-sleep-file-')){fileImports.delete(path.slice((base+'piliers-sleep-file-').length));notifyFile();}if(path.startsWith(base+'piliers-hc-')){imported.delete(path.slice((base+'piliers-hc-').length));notifySleep();}},onSnapshot(fn){if(start.startsWith('piliers-sleep-file-')){fileWatchers.add(fn);fn(fileDocs());return ()=>fileWatchers.delete(fn);}if(start.startsWith('performance-meal-')){mealWatchers.add(fn);return ()=>mealWatchers.delete(fn);}if(start.startsWith('piliers-coros-')){corosWatchers.add(fn);fn(corosDocs());return ()=>corosWatchers.delete(fn);}if(start.startsWith('piliers-apple-')){appleWatchers.add(fn);fn(appleDocs());return ()=>appleWatchers.delete(fn);}if(start.startsWith('piliers-hc-')){sleepWatchers.add(fn);fn(sleepDocs());return ()=>sleepWatchers.delete(fn);}if(path===base+'performance-nutrition-reference'){referenceWatchers.add(fn);return ()=>referenceWatchers.delete(fn);}fn(list([]));return ()=>{};},
     async get(){
      if(path.startsWith(base+'performance-meal-'))return snap('',meals.get(path.slice(base.length)));
      if(path.startsWith(base+'performance-photo-'))return snap('',photos.get(path.slice(base.length)));
@@ -675,6 +680,32 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('12,5 / 25 · Provisoire',{exact:true}).waitFor();
  assert.equal(await page.locator('[name=plan]').inputValue(),'force');
  assert.equal(await page.locator('[name=routine]').inputValue(),'');
+ await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.getByText('Importer ma nuit Sleep',{exact:true}).waitFor();
+ const todayKey=await page.locator('#lg-date-select').inputValue(),end=Date.parse(todayKey+'T05:00:00Z'),start=end-8*3600000;
+ const fr=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,'0')+'. '+String(d.getUTCMonth()+1).padStart(2,'0')+'. '+d.getUTCFullYear()+' '+d.toISOString().slice(11,16);};
+ const eventList=['LIGHT_START-'+start,'LIGHT_END-'+(start+3*3600000),'DEEP_START-'+(start+3*3600000),'DEEP_END-'+(start+5*3600000),'REM_START-'+(start+5*3600000),'REM_END-'+end];
+ const quote=v=>'"'+String(v).replaceAll('"','""')+'"';
+ const csv=[['Id','Tz','From','To','Sched','Hours','Rating','Comment','Framerate','Snore','Noise','Cycles','DeepSleep','LenAdjust','Geo',...eventList.map(()=> 'Event')],[start,'UTC',fr(start),fr(end),fr(end),8,0,'private test',10000,-1,-1,4,.25,0,'private geo',...eventList]].map(r=>r.map(quote).join(',')).join('\n');
+ const file=page.locator('[data-lg-sleep-file]');
+ await file.setInputFiles({name:'sleep-export.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+ await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('uat-sleep-files')),null);
+ await page.locator('[data-lg-sleep-file-cancel]').click();
+ await file.setInputFiles({name:'sleep-export.zip',mimeType:'application/zip',buffer:zip('sleep-export.csv',csv)});
+ await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Confirmer l’import',exact:true}).click();
+ await page.locator('.sleep-source-badge').getByText('Sleep as Android · Fichier',{exact:true}).waitFor();
+ await page.locator('.sleep-phase-card.rem').getByText('3 h 00',{exact:false}).waitFor();
+ assert.equal(await page.locator('[name=night]').inputValue(),'400','manual declaration remains intact');
+ const stored=await page.evaluate(()=>sessionStorage.getItem('uat-sleep-files'));
+ assert.doesNotMatch(stored,/private test|private geo/);
+ await page.reload();await nav.getByRole('button',{name:'Sommeil',exact:true}).click();
+ await page.locator('.sleep-source-badge').getByText('Sleep as Android · Fichier',{exact:true}).waitFor();
+ await page.locator('.sleep-phase-card.rem').getByText('3 h 00',{exact:false}).waitFor();
+ await page.locator('[data-lg-sources] summary').click();
+ page.once('dialog',d=>d.accept()); await page.getByRole('button',{name:'Supprimer l’import Sleep',exact:true}).click();
+ await page.locator('.sleep-source-badge').getByText('Saisie manuelle',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.evaluate(()=>{const auth=firebase.auth();auth.currentUser=null;return auth.callback(null);});
  assert.equal(await page.locator('#home-nutrition-root .pn-panel').count(),0);

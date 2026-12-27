@@ -33,14 +33,15 @@
  }
  function cleanImport(value,kind){
   if(!value||value.deleted===true||!int(value.night,1,1440))return null;
-  if(kind==='apple'&&value.source!=='apple-health')return null;
-  const source=kind==='apple'?'apple-health':value.source==='google-sleep'?'google-sleep':'health-connect',out={night:value.night,source};
+  if(kind==='apple'&&value.source!=='apple-health'||kind==='file'&&value.source!=='sleep-file')return null;
+  const source=kind==='file'?'sleep-file':kind==='apple'?'apple-health':value.source==='google-sleep'?'google-sleep':'health-connect',out={night:value.night,source};
   if(int(value.target,1,1440))out.target=value.target;
   const a=anchors(value);if(a){out.start=value.start;out.end=value.end;}
   if(source==='google-sleep')return out;
   if(source==='health-connect'&&value.origin==='sleep-as-android')out.origin=value.origin;
   const timed=cleanTimeline(value.timeline,a?.seconds);if(timed)out.timeline=timed;
   for(const key of ['awake','light','deep','rem'])if(int(value[key])&&(key==='awake'||value[key]<=value.night))out[key]=value[key];
+  if(source==='sleep-file'&&int(value.deepRatio,0,100))out.deepRatio=value.deepRatio;
   if(int(value.inBed,1,1440)&&value.inBed>=value.night)out.inBed=value.inBed;
   return out;
  }
@@ -51,7 +52,7 @@
    const recorded=timeline&&timeline.filter(t=>t.stage===key),sum=recorded?.length?Math.floor(recorded.reduce((n,t)=>n+t.endOffsetSeconds-t.startOffsetSeconds,0)/60):null;
    const minutes=!valid?null:int(r[key])?r[key]:sum;
    const denominator=key==='awake'?anchors(r)?.seconds/60:r?.night;
-   const rawRatio=valid&&r.source==='coros'&&key!=='awake'&&int(r[key+'Ratio'],0,100)?r[key+'Ratio']:null;
+   const rawRatio=valid&&(r.source==='coros'||r.source==='sleep-file')&&key!=='awake'&&int(r[key+'Ratio'],0,100)?r[key+'Ratio']:null;
    const ratio=rawRatio!==null?rawRatio:minutes!==null&&denominator>0&&minutes<=denominator?100*minutes/denominator:null;
    const complete=timeline&&timeline[0].startOffsetSeconds===0&&timeline.at(-1).endOffsetSeconds===anchors(r)?.seconds&&timeline.every((v,i)=>v.stage!=='unknown'&&v.stage!=='sleeping'&&(!i||v.startOffsetSeconds===timeline[i-1].endOffsetSeconds));
    return {key,label,minutes,ratio,partial:minutes!==null&&!int(r?.[key])&&!complete};
@@ -63,7 +64,7 @@
   const elapsed=anchors(r)?.seconds/60;
   return int(r.awake)&&elapsed&&r.night<=elapsed&&Math.abs(elapsed-r.night-r.awake)<=2?100*r.night/elapsed:null;
  }
- const sourceName=r=>r?.source==='coros'?'COROS':r?.source==='apple-health'?'Apple Santé':r?.source==='google-sleep'?'Google Sleep (estimation)':r?.origin==='sleep-as-android'?'Sleep as Android · Santé Connect':'Santé Connect';
+ const sourceName=r=>r?.source==='sleep-file'?'Sleep as Android · Fichier':r?.source==='coros'?'COROS':r?.source==='apple-health'?'Apple Santé':r?.source==='google-sleep'?'Google Sleep (estimation)':r?.origin==='sleep-as-android'?'Sleep as Android · Santé Connect':'Santé Connect';
  const scoringImport=(coros,android,apple)=>coros||android||apple||null;
  function hypnogram(r){
   const a=anchors(r),timeline=cleanTimeline(r?.timeline,a?.seconds);
@@ -77,7 +78,7 @@
   return '<div class="sleep-hypno"><div class="sleep-hypno-labels">'+labels.map(x=>'<span>'+x[1]+'</span>').join('')+'</div><div class="sleep-hypno-plot" role="img" aria-label="Hypnogramme : segments de sommeil mesurés, espaces vides non renseignés">'+segments.join('')+'</div></div><div class="sleep-axis"><span>'+text(a.start)+'</span><span>'+text(a.end)+'</span></div><p class="sleep-note">Espaces vides : aucune phase disponible.</p><details class="sleep-segment-list"><summary>Détail des intervalles</summary><ul>'+timeline.map(t=>'<li>'+text(stageNames[t.stage])+' · +'+dur(t.startOffsetSeconds/60)+' → +'+dur(t.endOffsetSeconds/60)+'</li>').join('')+'</ul></details>';
  }
  function phaseTrend(history,key,label){
-  const values=history.map(x=>phases(x.record).find(p=>p.key===key)?.ratio);
+  const values=history.map(x=>{const p=phases(x.record).find(p=>p.key===key);return p?.partial?null:p?.ratio;});
   if(!values.some(v=>Number.isFinite(v)))return '';
   return '<div class="sleep-phase-trend-label">'+label+' <small>0–100 %</small></div><div class="sleep-history-duration sleep-mini-trend '+key+'" role="group" aria-label="'+label+' par nuit">'+values.map((v,i)=>'<div class="sleep-history-col" title="'+text(history[i].day+' : '+pct(v))+'"><span class="sleep-history-bar '+(Number.isFinite(v)?'':'missing')+'" style="--height:'+(Number.isFinite(v)?v:0)+'%"></span></div>').join('')+'</div>';
  }
@@ -92,7 +93,7 @@
  }
  function renderHistory(history,period,historySource){
   const stacks=history.map(x=>nightSegments(x.record,x.night)),max=Math.max(480,...stacks.map(l=>l.reduce((n,x)=>n+x.minutes,0)));
-  return '<section class="sleep-quality-history"><div class="sleep-quality-header"><h3>Évolution</h3><div class="sleep-period">'+[7,30].map(n=>'<button type="button" data-lg-sleep-period="'+n+'" aria-pressed="'+(period===n)+'">'+n+' j</button>').join('')+'</div></div><p class="sleep-note">'+(historySource?text(sourceName(historySource)):'Source principale de chaque nuit')+'</p><div class="sleep-history-duration" role="group" aria-label="Durée des nuits">'+history.map((x,i)=>'<div class="sleep-history-col" title="'+text([x.day+' : '+dur(x.night),...stacks[i].map(g=>stackNames[g.key]+' '+dur(g.minutes))].join(' · '))+'">'+(stacks[i].length?'<span class="sleep-stack">'+stacks[i].slice().reverse().map(g=>'<i class="sleep-stack-segment '+g.key+'" style="--height:'+100*g.minutes/max+'%"></i>').join('')+'</span>':'<span class="sleep-history-bar missing" style="--height:0%"></span>')+'</div>').join('')+'</div><div class="sleep-axis"><span>'+text(history[0]?history[0].day.slice(8)+'/'+history[0].day.slice(5,7):'')+'</span><span>'+text(history.at(-1)?history.at(-1).day.slice(8)+'/'+history.at(-1).day.slice(5,7):'')+'</span></div><ul class="sleep-legend" aria-label="Couleurs des phases">'+['awake','rem','light','deep','sleeping'].map(k=>'<li><i class="'+k+'" aria-hidden="true"></i>'+stackNames[k]+'</li>').join('')+'</ul>'+phaseTrend(history,'rem','REM')+phaseTrend(history,'deep','Sommeil profond')+'<details class="sleep-history-data"><summary>Détail par nuit · durée et phases</summary><div class="sleep-history-scroll"><table><thead><tr><th>Date</th><th>Durée</th><th>Léger</th><th>Profond</th><th>REM</th></tr></thead><tbody>'+history.slice().reverse().map(x=>{const f=phases(x.record);return '<tr><th>'+text(x.day.slice(8)+'/'+x.day.slice(5,7))+'</th><td>'+dur(x.night)+'</td>'+['light','deep','rem'].map(key=>'<td>'+pct(f.find(p=>p.key===key).ratio)+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div><p class="sleep-note">— = donnée non disponible. Les estimations dépendent de la source.</p></details></section>';
+  return '<section class="sleep-quality-history"><div class="sleep-quality-header"><h3>Évolution</h3><div class="sleep-period">'+[7,30].map(n=>'<button type="button" data-lg-sleep-period="'+n+'" aria-pressed="'+(period===n)+'">'+n+' j</button>').join('')+'</div></div><p class="sleep-note">'+(historySource?text(sourceName(historySource)):'Source principale de chaque nuit')+'</p><div class="sleep-history-duration" role="group" aria-label="Durée des nuits">'+history.map((x,i)=>'<div class="sleep-history-col" title="'+text([x.day+' : '+dur(x.night),...stacks[i].map(g=>stackNames[g.key]+' '+dur(g.minutes))].join(' · '))+'">'+(stacks[i].length?'<span class="sleep-stack">'+stacks[i].slice().reverse().map(g=>'<i class="sleep-stack-segment '+g.key+'" style="--height:'+100*g.minutes/max+'%"></i>').join('')+'</span>':'<span class="sleep-history-bar missing" style="--height:0%"></span>')+'</div>').join('')+'</div><div class="sleep-axis"><span>'+text(history[0]?history[0].day.slice(8)+'/'+history[0].day.slice(5,7):'')+'</span><span>'+text(history.at(-1)?history.at(-1).day.slice(8)+'/'+history.at(-1).day.slice(5,7):'')+'</span></div><ul class="sleep-legend" aria-label="Couleurs des phases">'+['awake','rem','light','deep','sleeping'].map(k=>'<li><i class="'+k+'" aria-hidden="true"></i>'+stackNames[k]+'</li>').join('')+'</ul>'+phaseTrend(history,'rem','REM')+phaseTrend(history,'deep','Sommeil profond')+'<details class="sleep-history-data"><summary>Détail par nuit · durée et phases</summary><div class="sleep-history-scroll"><table><thead><tr><th>Date</th><th>Durée</th><th>Léger</th><th>Profond</th><th>REM</th></tr></thead><tbody>'+history.slice().reverse().map(x=>{const f=phases(x.record);return '<tr><th>'+text(x.day.slice(8)+'/'+x.day.slice(5,7))+'</th><td>'+dur(x.night)+'</td>'+['light','deep','rem'].map(key=>'<td>'+((f.find(p=>p.key===key).partial&&f.find(p=>p.key===key).ratio!==null?'≥ ':'')+pct(f.find(p=>p.key===key).ratio))+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div><p class="sleep-note">— = donnée non disponible. Les estimations dépendent de la source.</p></details></section>';
  }
  function render({record:r,manual={},regularity={},history=[],period=7,selected,sources=[],scoreSource,historySource,unavailable=false}){
   const a=anchors(r),f=phases(r);
@@ -107,7 +108,7 @@
    (duration===null?'<p class="sleep-empty">'+(unavailable?'Import actuellement indisponible.':'Aucune nuit renseignée pour cette date.')+'</p>':'<div class="sleep-duration">'+dur(duration)+'</div><p class="sleep-note">'+(a?(r.source==='google-sleep'?'Horaires estimés':'Horaires enregistrés')+' : '+text(a.start)+' → '+text(a.end):'Horaires non disponibles.')+'</p>')+
    '<div class="sleep-quality-kpis"><div><small>Régularité · 7 j</small><strong>'+text(reg)+'</strong></div><div><small>Efficacité estimée</small><strong>'+pct(efficiency(r))+'</strong></div></div>'+extraScore+naps+note+
    '</section><section class="sleep-phases"><h3>Phases de sommeil</h3>'+(f.every(p=>p.minutes===null&&p.ratio===null)?'<p class="sleep-empty">Phases non disponibles.</p>':'')+
-   '<div class="sleep-phase-grid">'+f.map(p=>'<div class="sleep-phase-card '+p.key+'"><small>'+p.label+'</small><strong>'+pct(p.ratio)+'</strong><span>'+(p.partial?'≥ ':'')+dur(p.minutes)+'</span></div>').join('')+'</div><p class="sleep-note">Pourcentages de sommeil hors éveils ; éveils sur la plage mesurée. ≥ = durée minimale observée. N1/N2 regroupés si la source ne les distingue pas.</p><h3>Hypnogramme</h3>'+hypnogram(r)+'</section>'+renderHistory(history,period,historySource)+'<p class="sleep-note">Les phases sont des estimations de la source, pas un diagnostic médical.</p></div>';
+   '<div class="sleep-phase-grid">'+f.map(p=>'<div class="sleep-phase-card '+p.key+'"><small>'+p.label+'</small><strong>'+(p.partial&&p.ratio!==null?'≥ ':'')+pct(p.ratio)+'</strong><span>'+(p.partial?'≥ ':'')+dur(p.minutes)+'</span></div>').join('')+'</div><p class="sleep-note">Pourcentages de sommeil hors éveils ; éveils sur la plage mesurée. ≥ = durée minimale observée. N1/N2 regroupés si la source ne les distingue pas.</p><h3>Hypnogramme</h3>'+hypnogram(r)+'</section>'+renderHistory(history,period,historySource)+'<p class="sleep-note">Les phases sont des estimations de la source, pas un diagnostic médical.</p></div>';
  }
  return {anchors,cleanTimeline,cleanImport,sourceName,scoringImport,phases,efficiency,nightSegments,render};
 });

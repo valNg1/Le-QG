@@ -1,9 +1,9 @@
 /* Le Général : cockpit des habitudes privées. */
-(function(root,P,N,U,H,C,S){
+(function(root,P,N,U,H,C,S,F){
  'use strict';
  const titles={sleep:'Sommeil',nutrition:'Nutrition',mobility:'Activité',mental:'Mental'};
  const states={missing:'Non renseigné',partial:'À compléter',recorded:'Déclaré',unconfigured:'Repère à définir'};
- const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings',applePrefix='piliers-apple-';
+ const prefix='piliers-v1-', sleepPrefix='piliers-hc-',corosPrefix='piliers-coros-',corosPrefs='piliers-coros-settings',applePrefix='piliers-apple-',filePrefix='piliers-sleep-file-';
  const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
  const gramNumbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
  const fmt=v=>Number.isFinite(v)?numbers.format(v):'—';
@@ -58,6 +58,7 @@
  function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
+  let fileImports={},unwatchFile=null,fileCandidate=null,fileBusy=false,fileMessage='',fileUnavailable=false;
   let previousScores=null,appleImports={},appleUnavailable=false,unwatchApple=null,qualityPeriod=7,qualitySelection=null,sourcesOpen=false;
   let corosImports={},unwatchCoros=null,corosConnected=false,corosBusy=false,corosMessage='',corosPrepared=false,corosAuto=false,corosAttempt=0,corosTimer=null;
   let nutritionEnergy=N.energySummary([]);
@@ -89,8 +90,8 @@
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};
   const dayRef=()=>own().doc(prefix+date);
   const today=()=>rows[date]||{};
-  const effectiveImport=day=>S.scoringImport(corosImports[day],imports[day],appleImports[day]);
-  const availableSources=day=>[corosImports[day],imports[day],appleImports[day]].filter(Boolean);
+  const effectiveImport=day=>fileImports[day]||S.scoringImport(corosImports[day],imports[day],appleImports[day]);
+  const availableSources=day=>[fileImports[day],corosImports[day],imports[day],appleImports[day]].filter(Boolean);
   const displayImport=day=>availableSources(day).find(x=>x.source===qualitySelection)||effectiveImport(day);
   function scoredRow(day){
    const row=rows[day]||{}, imp=effectiveImport(day), manual=row.sleep||{};
@@ -234,17 +235,54 @@
     const manualNight=rows[day]?.sleep?.night;
     return {day,record,night:record?.night??(!qualitySelection&&validMinutes(manualNight)?manualNight:null)};
    });
-   return S.render({record:data,manual,regularity,history,period:qualityPeriod,selected,sources:availableSources(selected),scoreSource:effectiveImport(selected),historySource:qualitySelection?data:null,unavailable:sleepUnavailable||appleUnavailable});
+   return S.render({record:data,manual,regularity,history,period:qualityPeriod,selected,sources:availableSources(selected),scoreSource:effectiveImport(selected),historySource:qualitySelection?data:null,unavailable:sleepUnavailable||appleUnavailable||fileUnavailable});
   }
   function importActions(){
    const data=displayImport(selected);
-   return data?'<button type="button" data-lg-sleep-delete>Supprimer l’import'+(data.source==='coros'?' COROS':data.source==='apple-health'?' Apple Santé':'')+'</button>':'';
+   return data?'<button type="button" data-lg-sleep-delete>Supprimer l’import'+(data.source==='sleep-file'?' Sleep':data.source==='coros'?' COROS':data.source==='apple-health'?' Apple Santé':'')+'</button>':'';
+  }
+  function fileControls(){
+   const preview=fileCandidate&&fileCandidate.date===selected?fileCandidate:null;
+   const duration=n=>Math.floor(n/60)+' h '+String(n%60).padStart(2,'0');
+   const phases=preview?S.phases(preview):[];
+   return '<div class="lg-sleep-actions"><button type="button" class="lg-action" data-lg-sleep-file-choose'+(fileBusy||saving||loading||failed?' disabled':'')+'>Importer ma nuit Sleep</button><input type="file" data-lg-sleep-file accept=".zip,.csv,application/zip,text/csv,application/octet-stream" hidden></div>'+
+    '<p class="sleep-note">Choisis le fichier sleep-export.zip ou .csv déjà sauvegardé par Sleep sur ton téléphone. Lecture locale du fichier ; seules les données de sommeil confirmées sont enregistrées dans ton compte.</p>'+
+    '<p role="status">'+esc(fileMessage)+'</p>'+
+    (preview?'<div class="sleep-phases" data-lg-sleep-file-preview><h3>Aperçu de la nuit à importer</h3><p>'+esc(dateText(preview.date,{day:'numeric',month:'long',year:'numeric'}))+' · '+esc(duration(preview.night))+'</p>'+
+      '<div class="sleep-phase-grid">'+phases.map(p=>'<div class="sleep-phase-card '+p.key+'"><small>'+p.label+'</small><strong>'+(p.ratio===null?'—':(p.partial?'≥ ':'')+fmt(p.ratio)+' %')+'</strong><span>'+(p.minutes===null?'—':(p.partial?'≥ ':'')+duration(p.minutes))+'</span></div>').join('')+'</div>'+
+      (phases.filter(p=>p.minutes!==null).length<4?'<p class="sleep-note">Certaines phases ne sont pas présentes dans le fichier. Elles resteront inconnues.</p>':'')+
+      (fileImports[selected]?'<p>La sauvegarde Sleep importée précédemment pour cette date sera remplacée.</p>':'')+
+      '<div class="lg-sleep-actions"><button type="button" data-lg-sleep-file-save'+(saving?' disabled':'')+'>Confirmer l’import</button><button type="button" data-lg-sleep-file-cancel'+(saving?' disabled':'')+'>Annuler</button></div></div>':'');
+  }
+  function updateFileControls(){const node=el.querySelector('[data-lg-file-controls]');if(valid()&&node)node.innerHTML=fileControls();}
+  async function receiveSleepFile(file){
+   if(!file||!valid()||loading||failed||saving||fileBusy)return;
+   const day=selected;fileCandidate=null;fileBusy=true;fileMessage='Lecture du fichier…';updateFileControls();
+   try{const item=await F.readFile(file,day,now().getTime());if(!valid()||day!==selected||tab!=='sleep')return;
+    const clean=S.cleanImport(item,'file');if(!clean)throw Error('Nuit invalide.');fileCandidate={...clean,date:day};fileMessage='';
+   }catch(e){if(valid()&&day===selected)fileMessage=e?.message||'Lecture impossible.';}
+   finally{fileBusy=false;if(valid())updateFileControls();}
+  }
+  async function saveSleepFile(){
+   if(!valid()||saving||fileBusy||!fileCandidate||fileCandidate.date!==selected||loading||failed)return;
+   const day=selected,item=fileCandidate;saving=true;fileMessage='Enregistrement…';updateFileControls();
+   try{await own().doc(filePrefix+day).set(item);if(!valid())return;fileImports[day]=item;fileCandidate=null;qualitySelection='sleep-file';fileMessage='Nuit importée.';updateSleepView();}
+   catch(_){if(valid())fileMessage='Enregistrement impossible. Réessaie.';}
+   finally{saving=false;if(valid())updateFileControls();}
+  }
+  function watchFile(){
+   if(unwatchFile||!valid())return;
+   try{unwatchFile=own().orderBy(documentId).startAt(filePrefix+first).endAt(filePrefix+date).onSnapshot(docs=>{
+    if(!valid())return;const next={};docs.forEach(doc=>{const day=doc.id.slice(filePrefix.length),value=doc.data();if(doc.id.startsWith(filePrefix)&&days.includes(day)&&value?.date===day){const item=S.cleanImport(value,'file');if(item)next[day]=item;}});
+    if(!fileUnavailable&&JSON.stringify(next)===JSON.stringify(fileImports))return;
+    fileImports=next;fileUnavailable=false;updateSleepView();
+   },()=>{if(valid()){fileUnavailable=true;updateSleepView();}});}catch(_){fileUnavailable=true;}
   }
   function sourceControls(){
    const android=/Android/i.test(navigator.userAgent);
    return '<details class="sleep-sources" data-lg-sources'+(sourcesOpen?' open':'')+'><summary>Sources connectées</summary>'+
    (selected===date?'<section><h3>Santé Connect sur Android</h3><p>Sleep as Android et autres applications compatibles. Active la synchronisation automatique dans le compagnon Android ; autorise la lecture du sommeil en arrière-plan. Google Sleep estime les horaires sans montre, sans phases.</p><div class="lg-sleep-actions">'+
-   (android?'<a href="'+intent+'">Ouvrir l’appli Android</a>':'')+'<a href="'+apk+'">'+(android?'Installer ou mettre à jour':'Télécharger pour Android')+'</a><button type="button" data-lg-manual-night>Saisir à la main</button></div><p>Si Sleep n’envoie pas ses phases via Santé Connect : <a href="https://github.com/valNg1/Le-QG/releases/download/sleep-direct-poc-v0.1/LeGeneral-Test-Phases-Sleep.apk">test local d’accès aux phases</a> (ne synchronise rien).</p></section><div data-lg-coros-controls>'+corosControls()+'</div><section><h3>Apple Santé</h3><p>Import via le compagnon iPhone HealthKit. Installation signée et validation sur iPhone nécessaires avant connexion. <a href="https://github.com/valNg1/Le-QG/tree/feature/sleep-quality-dashboard/ios-companion">Compagnon iPhone et notice</a>.</p></section>':'<p>Sources disponibles pour cette date ; aucun import automatique historique déclenché ici.</p>')+
+   (android?'<a href="'+intent+'">Ouvrir l’appli Android</a>':'')+'<a href="'+apk+'">'+(android?'Installer ou mettre à jour':'Télécharger pour Android')+'</a><button type="button" data-lg-manual-night>Saisir à la main</button></div><p>Si Santé Connect ne reçoit pas les phases, utilise l’import de fichier Sleep ci-dessus.</p></section><div data-lg-coros-controls>'+corosControls()+'</div><section><h3>Apple Santé</h3><p>Import via le compagnon iPhone HealthKit. Installation signée et validation sur iPhone nécessaires avant connexion. <a href="https://github.com/valNg1/Le-QG/tree/feature/sleep-quality-dashboard/ios-companion">Compagnon iPhone et notice</a>.</p></section>':'<p>Sources disponibles pour cette date ; aucun import automatique historique déclenché ici.</p>')+
    '<div data-lg-sleep-import-actions>'+importActions()+'</div></details>';
   }
   function updateSleepView(){
@@ -288,13 +326,13 @@
   async function deleteSleepImport(){
    if(!valid()||saving||loading||failed||!displayImport(selected))return;
    if(!confirm('Supprimer cette nuit importée ? Les saisies manuelles restent intactes.'))return;
-   const day=selected,source=displayImport(selected)?.source,coros=source==='coros',apple=source==='apple-health';saving=true;
+   const day=selected,source=displayImport(selected)?.source,coros=source==='coros',apple=source==='apple-health',file=source==='sleep-file';saving=true;
    const button=el.querySelector('[data-lg-sleep-delete]');
    if(button)button.disabled=true;
    try{
-    if(coros||apple)await own().doc((coros?corosPrefix:applePrefix)+day).set({date:day,deleted:true});else await own().doc(sleepPrefix+day).delete();
+    if(coros||apple)await own().doc((coros?corosPrefix:applePrefix)+day).set({date:day,deleted:true});else await own().doc((file?filePrefix:sleepPrefix)+day).delete();
     if(!valid())return;
-    if(coros)delete corosImports[day];else if(apple)delete appleImports[day];else delete imports[day];qualitySelection=null;updateSleepView();message('Import supprimé.');
+    if(coros)delete corosImports[day];else if(apple)delete appleImports[day];else if(file)delete fileImports[day];else delete imports[day];qualitySelection=null;updateSleepView();message('Import supprimé.');
    }catch(_){if(valid()){updateSleepView();message('Suppression impossible. Réessaie.');}}
    finally{saving=false;}
   }
@@ -427,7 +465,7 @@
     tab==='mobility'?`${awakeningAnswer(m)}<label>Entraînement<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.done===true?m.plan:'')?' selected':''}>${t}</option>`).join('')}</select></label><p>Sélectionne ton entraînement réalisé, puis enregistre.</p>${P.SESSION_TYPES.includes(m.plan)&&m.done!==true?`<p>Ancien entraînement prévu : ${esc(planOptions.find(([k])=>k===m.plan)?.[1])} · ${m.done===false?'non réalisé':'non confirmé'}.</p>`:''}<p>Éveil du corps réalisé : 12,5 points. Entraînement réalisé : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}${scoredRow(selected).mental?.version===2?answer(a.mental?.meditation,'Méditation','meditation')+'<p>6,25 points par activité réalisée, jusqu’à 25 points.</p>':''}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>':''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-file-controls>'+fileControls()+'</div><div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?(tab==='sleep'?'<p>La saisie manuelle se fait aujourd’hui. L’import de sauvegarde est possible pour la date affichée.</p>':'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>'):''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
   }
   function render(focus){
    if(!valid())return;
@@ -485,7 +523,7 @@
     if(!valid())return;
     rows={};docs.forEach(d=>{const k=d.id.slice(prefix.length);if(days.includes(k))rows[k]=d.data();});
     settings=conf.exists?conf.data():{};
-    watchSleep();watchApple();
+    watchSleep();watchApple();watchFile();
     await refreshNutrition(false);
     if(valid()&&!unwatch)unwatch=nutrition.watch(date,queueNutritionRefresh);
    }catch(_){if(valid()){failed=true;error='Les scores ne sont pas disponibles. Le journal des repas reste accessible depuis son onglet.';}}
@@ -500,15 +538,16 @@
     if(valid()&&!failed)void prepareCoros();
    }
   }
-  const busy=()=>saving||view?.isBusy()===true;
-  const hasDraft=()=>dirty||view?.isDirty()===true;
+  const busy=()=>saving||fileBusy||view?.isBusy()===true;
+  const hasDraft=()=>dirty||!!fileCandidate||view?.isDirty()===true;
   const canLeave=()=>!busy()&&(!hasDraft()||confirm('Quitter sans enregistrer la saisie ?'));
   function setSelected(value){
    if(!days.includes(value)||value===selected)return false;
    if(!canLeave())return false;
-   selected=value;qualitySelection=null;dirty=false;error='';render();return true;
+   selected=value;qualitySelection=null;fileCandidate=null;fileMessage='';dirty=false;error='';render();return true;
   }
   const inputDay=e=>{
+   if(e.target.hasAttribute('data-lg-sleep-file')){void receiveSleepFile(e.target.files?.[0]);return;}
    if(e.target.hasAttribute('data-lg-quality-source')){qualitySelection=e.target.value;updateSleepView();el.querySelector('[data-lg-quality-source]')?.focus();return;}
    if(e.target.id==='lg-date-select'&&!setSelected(e.target.value))e.target.value=selected;
    if(e.target.hasAttribute('data-lg-metric')&&['global',...P.KEYS].includes(e.target.value)){
@@ -518,6 +557,9 @@
   const click=e=>{
    const t=e.target.closest('button');
    if(!t||!valid())return;
+   if(t.hasAttribute('data-lg-sleep-file-choose')){el.querySelector('[data-lg-sleep-file]')?.click();return;}
+   if(t.hasAttribute('data-lg-sleep-file-save')){void saveSleepFile();return;}
+   if(t.hasAttribute('data-lg-sleep-file-cancel')){fileCandidate=null;fileMessage='';updateFileControls();return;}
    if(t.hasAttribute('data-lg-sleep-period')){qualityPeriod=Number(t.dataset.lgSleepPeriod)===30?30:7;updateSleepView();el.querySelector('[data-lg-sleep-period="'+qualityPeriod+'"]')?.focus();return;}
    if(t.hasAttribute('data-lg-coros-connect')){if(!hasDraft())void connectCoros();else message('Enregistre ta saisie avant de connecter COROS.');return;}
    if(t.hasAttribute('data-lg-coros-sync')){void syncCoros(true);return;}
@@ -530,7 +572,7 @@
    if(t.dataset.lgTab&&t.dataset.lgTab!==tab){
     if(!canLeave())return;
     const focus=t.dataset.lgFocus;
-    tab=t.dataset.lgTab;selected=date;qualitySelection=null;error='';dirty=false;render(focus);
+    tab=t.dataset.lgTab;selected=date;qualitySelection=null;fileCandidate=null;fileMessage='';error='';dirty=false;render(focus);
     if(tab==='home')queueNutritionRefresh();
     const jump={night:'[name="night"]',emotion:'[name="emotion"]',cognitive:'[name="cognitive"]',meditation:'[name="meditation"]',target:'[name="target"]',routine:'[name="routine"]',plan:'[name="plan"]',social:'[name="social"]','sleep-source':'[data-lg-sleep-source]'}[focus];
     const node=jump&&el.querySelector(jump);
@@ -569,7 +611,7 @@
   window.addEventListener('focus',queueNutritionRefresh);
   document.addEventListener('visibilitychange',wakeCoros);window.addEventListener('pageshow',wakeCoros);corosTimer=setInterval(wakeCoros,60000);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);clearInterval(corosTimer);document.removeEventListener('visibilitychange',wakeCoros);window.removeEventListener('pageshow',wakeCoros);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);clearInterval(corosTimer);document.removeEventListener('visibilitychange',wakeCoros);window.removeEventListener('pageshow',wakeCoros);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();unwatchFile?.();fileCandidate=null;view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
-})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic,window.SleepDashboard);
+})(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic,window.SleepDashboard,window.SleepFileImport);
