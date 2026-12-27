@@ -3,7 +3,7 @@ titre: Afficher les tâches ouvertes de toutes priorités
 type: us
 ---
 # US
-## Afficher toutes les tâches ouvertes
+## LEG-0013 — Afficher toutes les tâches ouvertes
 Priorité: normale
 En tant que titulaire, je veux afficher les tâches à faire ou en cours indépendamment de leur priorité, afin de retrouver toutes mes tâches actives dans une seule vue.
 Critères d'acceptation:
