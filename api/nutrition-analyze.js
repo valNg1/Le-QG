@@ -33,13 +33,22 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText
   if(!ready())return reply(503,'analysis_unavailable');
   const b=req.body;
   if(!b||typeof b!=='object'||Array.isArray(b))return reply(400,'invalid_request');
-  const textMode=b.mode==='text';
-  let mealKey,photoKey,description;
+  const textMode=b.mode==='text',previewMode=b.mode==='photo_preview';
+  let mealKey,photoKey,description,previewJpeg;
   if(textMode){
    if(Object.keys(b).length!==4||b.share!==true||typeof b.requestId!=='string'||!uuid.test(b.requestId)||
      typeof b.description!=='string'||b.description.length>160)return reply(400,'invalid_request');
    description=b.description.trim();
    if(description.length<2||/[\x00-\x1f\x7f]/.test(description))return reply(400,'invalid_request');
+  }else if(previewMode){
+   const withDescription=Object.hasOwn(b,'description');
+   if(Object.keys(b).length!==(withDescription?5:4)||b.share!==true||typeof b.requestId!=='string'||!uuid.test(b.requestId))return reply(400,'invalid_request');
+   try{previewJpeg=parsePhoto(b.jpeg);}catch(_){return reply(400,'invalid_photo');}
+   if(withDescription){
+    if(typeof b.description!=='string'||b.description.length>500)return reply(400,'invalid_request');
+    description=b.description.trim();
+    if(description.length<2||/[\x00-\x1f\x7f]/.test(description))return reply(400,'invalid_request');
+   }
   }else{
    const withDescription=Object.hasOwn(b,'description')||Object.hasOwn(b,'share');
    if(withDescription){
@@ -69,6 +78,15 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText
    }
    const consent=await read(token,uid,consentDoc);
    if(consent?.enabled!==true||consent.provider!=='openai'||consent.version!==1)return reply(409,'consent_required');
+   if(previewMode){
+    const usable=await reserve(uid,'photo-preview:'+b.requestId);
+    if(usable===-1)return reply(409,'already_processed');
+    if(usable===0)return reply(429,'quota_reached');
+    if(usable!==1)return reply(503,'analysis_unavailable');
+    const result=await estimate(previewJpeg,description);
+    if(!result)return reply(503,'analysis_unavailable');
+    return res.status(200).json({...result,state:result.estimate?'ready':'uncertain'});
+   }
    const meal=await read(token,uid,mealKey);
    if(meal?.date!==b.date||meal.id!==b.id||meal.hasPhoto!==true||meal.photoRevision!==b.revision||
       meal.analysis?.state!=='queued'||meal.analysis.revision!==b.revision)return reply(409,'photo_not_current');

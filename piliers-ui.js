@@ -85,6 +85,7 @@
   }:undefined;
   const nutritionEnabled=el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
   const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:nutritionEnabled,analyzePhoto:requestNutrition,
+   previewPhoto:nutritionEnabled?((jpeg,description)=>requestNutrition({mode:'photo_preview',jpeg,share:true,requestId:crypto.randomUUID(),...(description?{description}:{})})):undefined,
    estimateText:nutritionEnabled?(description=>requestNutrition({mode:'text',description,share:true,requestId:crypto.randomUUID()})):undefined,
    serverTimestamp:()=>window.firebase.firestore.FieldValue.serverTimestamp()});
   const own=()=>{if(!valid())throw Error('Session terminée');return db.collection('users').doc(uid).collection('data');};

@@ -35,7 +35,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  const origin='http://127.0.0.1:'+server.address().port;
  let allowResult;
  const resultGate=new Promise(resolve=>{allowResult=resolve;});
- const apiCalls=[], textCalls=[];
+ const apiCalls=[], textCalls=[], previewCalls=[];
  let allowText;const textGate=new Promise(resolve=>{allowText=resolve;});
  await page.route('**/*',async route=>{
   const request=route.request(),url=request.url();
@@ -44,8 +44,13 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
   const body=request.postDataJSON();
+  if(body.mode==='photo_preview'){
+   previewCalls.push(body);
+   return route.fulfill({status:200,headers,json:{state:'ready',detail:'standard_portion',portionGrams:130,estimate:{protein:8,carbs:12,fiber:2}}});
+  }
   if(body.mode==='text'){
    textCalls.push({body,authorization:request.headers().authorization});
+   if(body.description==='Simulation indisponible')return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
    if(textCalls.length===2)await textGate;
    if(textCalls.length===3)return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
    if(textCalls.length===4)return route.fulfill({status:200,headers,json:{state:'ready',detail:'standard_portion',portionGrams:35,estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}}});
@@ -112,6 +117,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   }
   const database={collection:ref,async runTransaction(fn){const writes=[];const result=await fn({get:r=>r.get(),set:(r,value)=>writes.push([r,value])});for(const [r,value] of writes)await r.set(value);return result;},batch(){
    const ops=[];return {set(r,value){ops.push([r.path,value]);},async commit(){
+    if(window.failSimSave){window.failSimSave=false;throw Error('test write failure');}
     for(const [path,value] of ops){if(path.startsWith(base+'performance-meal-'))meals.set(path.slice(base.length),value);if(path.startsWith(base+'performance-photo-'))photos.set(path.slice(base.length),value);if(path.startsWith(base+'piliers-v1-'))journal.set(path,{...journal.get(path),...value});else saved.push({path,value});}
     persistFixture();
    }};
@@ -654,6 +660,60 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#lg-detail-score').getByText(/\d.*25.*Provisoire/).waitFor();
  assert.equal(await proposal.isVisible(),false);
+
+ // LEG-0015 : simulation pure, pas de changement dans les repas, l'énergie ou le score.
+ const simButton=page.getByRole('button',{name:'Simuler un repas',exact:true});
+ const ledger=()=>page.evaluate(()=>sessionStorage.getItem('uat-meals'));
+ const beforeSim=await ledger(),beforeScore=await page.locator('#lg-detail-score').innerText(),beforeEnergy=await page.locator('#pn-energy').innerText();
+ const simulateText=async description=>{
+  await simButton.click();
+  await page.locator('#pn-sim-description').fill(description);
+  await page.getByRole('button',{name:'Estimer la simulation',exact:true}).click();
+ };
+ await simulateText('Simulation annulation');
+ await page.locator('#pn-sim-energy').getByText(/79 kcal/).waitFor();
+ assert.equal(await ledger(),beforeSim);
+ assert.equal(await page.locator('#lg-detail-score').innerText(),beforeScore);
+ assert.equal(await page.locator('#pn-energy').innerText(),beforeEnergy);
+ await page.locator('#pn-protein').fill('12');
+ assert.equal(await ledger(),beforeSim);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Annuler',exact:true}).click();
+ assert.equal(await ledger(),beforeSim);
+ await simulateText('Simulation indisponible');
+ await page.locator('#pn-sim-result').getByText(/Estimation indisponible/).waitFor();
+ assert.equal(await ledger(),beforeSim);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Annuler',exact:true}).click();
+ await simulateText('Simulation validée');
+ await page.locator('#pn-sim-energy').getByText(/79 kcal/).waitFor();
+ await page.locator('#pn-protein').fill('12');
+ await page.evaluate(()=>window.failSimSave=true);
+ await page.getByRole('button',{name:'Valider et enregistrer le repas',exact:true}).click();
+ await page.getByText('Enregistrement impossible. La saisie reste disponible.').waitFor();
+ assert.equal(await ledger(),beforeSim);
+ await page.getByRole('button',{name:'Valider et enregistrer le repas',exact:true}).click();
+ await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation validée'}).getByText(/Protéines 12 g/).waitFor();
+ const afterText=await ledger();assert.equal(JSON.parse(afterText).length,JSON.parse(beforeSim).length+1);
+ // Photo avant validation : l'API reçoit la photo locale, pas une référence de repas.
+ await page.locator('#pn-analysis-settings summary').click();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Activer l’analyse automatique',exact:true}).click();
+ await simButton.click();
+ await page.locator('#pn-gallery-file').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await page.getByAltText('Photo du repas sélectionnée').waitFor();
+ await page.locator('#pn-sim-description').fill('Simulation photo');
+ await page.getByRole('button',{name:'Estimer la simulation',exact:true}).click();
+ await page.locator('#pn-sim-result').getByText(/130 g/).waitFor();
+ assert.equal(await ledger(),afterText);
+ assert.equal(previewCalls.length,1);assert.match(previewCalls[0].jpeg,/^data:image\/jpeg;base64,/);
+ assert.equal(Object.hasOwn(previewCalls[0],'id'),false);
+ assert.equal(await page.locator('#pn-fat').inputValue(),'');
+ const oldPhotoCalls=apiCalls.length;
+ await page.getByRole('button',{name:'Valider et enregistrer le repas',exact:true}).click();
+ await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).getByText(/Protéines 8 g/).waitFor();
+ assert.equal(JSON.parse(await ledger()).length,JSON.parse(afterText).length+1);
+ assert.equal(apiCalls.length,oldPhotoCalls);
+ await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).getByText(/Protéines 8 g/).waitFor();
+ assert.equal(page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}) ? await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).count():0,1);
  // Un ancien entraînement prévu n'est pas crédité en enregistrant seulement l'éveil.
  await page.evaluate(()=>{
   const journal=new Map(JSON.parse(sessionStorage.getItem('uat-journal')));

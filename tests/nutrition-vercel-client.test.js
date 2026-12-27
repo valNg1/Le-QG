@@ -145,3 +145,25 @@ test('une photo et une description explicitement partagée utilisent une seule a
  await endpoint({...req,body:{date:d,id,revision}},res);assert.equal(res.code,200);
  assert.equal(calls[3][1],jpeg);assert.equal(calls[3][2],undefined);
 });
+
+test('photo preview is authenticated, consent-gated, quota-limited and independent of journal',async()=>{
+ const {makeEndpoint}=require('../api/nutrition-analyze');
+ const jpeg='data:image/jpeg;base64,/9j/2Q==', calls=[];
+ let enabled=true, quota=1;
+ const endpoint=makeEndpoint({ready:()=>true,now:Date.now,authenticate:async token=>token==='synthetic'?'tester':null,
+  read:async(token,uid,key)=>{assert.equal(key,'performance-nutrition-analysis-consent');return {enabled,provider:'openai',version:1};},
+  reserve:async(...a)=>{calls.push(['quota',...a]);return quota;},
+  estimate:async(...a)=>{calls.push(['estimate',...a]);return {detail:'standard_portion',portionGrams:150,estimate:{protein:4.5,carbs:5.8,fat:4.2,fiber:0}};}
+ });
+ const req={method:'POST',headers:{origin:'https://legeneral.org','content-type':'application/json',authorization:'Bearer synthetic'},body:{mode:'photo_preview',requestId:revision,jpeg,share:true,description:'Repas exemple'}};
+ const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+ await endpoint(req,res);assert.equal(res.code,200);assert.equal(res.body.state,'ready');
+ assert.deepEqual(calls,[['quota','tester','photo-preview:'+revision],['estimate',jpeg,'Repas exemple']]);
+ await endpoint({...req,headers:{...req.headers,authorization:'Bearer wrong'}},res);assert.equal(res.code,401);
+ for(const body of [{...req.body,share:false},{...req.body,id},{...req.body,jpeg:'invalid'},{...req.body,description:'x'.repeat(501)}]){
+  await endpoint({...req,body},res);assert.equal(res.code,400);
+ }
+ enabled=false;await endpoint(req,res);assert.equal(res.code,409);assert.equal(calls.length,2);
+ enabled=true;quota=0;await endpoint(req,res);assert.equal(res.code,429);assert.equal(calls.length,3);
+ quota=-1;await endpoint(req,res);assert.equal(res.code,409);assert.equal(calls.length,4);
+});

@@ -18,7 +18,7 @@
   return analysisLabels[a.state];
  }
  const sourceLabel={label:'Étiquette / table nutritionnelle',estimate:'Estimation',unknown:'Source non précisée'};
- function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto,estimateText}={}){
+ function createStore(db,documentId,uid,getUid,{analysisEnabled=false,serverTimestamp,analyzePhoto,estimateText,previewPhoto}={}){
   const check=()=>{if(!uid||getUid()!==uid)throw Error('Session terminée.');};
   const user=()=>{check();return db.collection('users').doc(uid);};
   const data=()=>user().collection('data');
@@ -61,6 +61,7 @@
   return {
    refs,analysisEnabled,canRetry:analysisEnabled&&!!analyzePhoto,
    estimateText:estimateText&& (async description=>{check();const result=await estimateText(description);check();return result;}),
+   previewPhoto:previewPhoto&& (async (jpeg,description)=>{check();N.parsePhoto(jpeg);if(!await analysisConsent())throw Error("consent_required");check();const result=await previewPhoto(jpeg,description);check();return result;}),
    async getAnalysisConsent(){
     if(!analysisEnabled)return false;
     return analysisConsent();
@@ -92,7 +93,7 @@
     return rows;
    },
    // photo: undefined conserve, null supprime, chaîne JPEG remplace.
-   async save(row,photo,{analyze=false,shareNote=false}={}){
+   async save(row,photo,{analyze=false,shareNote=false,skipAnalysis=false}={}){
     check();const clean=N.parseMeal(row.date,row.id,row);
     const meal=data().doc(N.mealId(clean.date,clean.id)),pic=data().doc(N.photoId(clean.date,clean.id));
     delete clean.analysis;delete clean.photoRevision;
@@ -113,7 +114,7 @@
      if(photo!==null&&analysisEnabled)clean.photoRevision=crypto.randomUUID();
      if(photo===null&&analysisEnabled)cancelRevision=(await read(pic)).data()?.revision||null;
     }
-    const eligible=analysisEnabled&&clean.photoRevision&&typeof photo==='string'&&N.CHART_KEYS.some(k=>clean[k]===null);
+    const eligible=!skipAnalysis&&analysisEnabled&&clean.photoRevision&&typeof photo==='string'&&N.CHART_KEYS.some(k=>clean[k]===null);
     const queue=eligible&&(analyzePhoto?await analysisConsent().catch(()=>false):analyze);
     if(queue)clean.analysis={state:'queued',revision:clean.photoRevision,keys:[]};
     const commit=async withJob=>{
@@ -189,6 +190,7 @@
    <p class="pd-help">${note} — = non renseigné.</p>`;
  }
  function mount(el,{date,store,valid:parentValid,onBusy,compact=false,showJournal=!compact,readOnly=false,initialEditor=false,initialReference=false,onChange=()=>{}}){
+  let simulation=false;
   let closed=false,busy=false,loaded=false,dirty=false,rows=[],editing=null,draftId=null,photo=undefined,photoToken=0,reference=N.parseReference(),referenceAvailable=false,referenceDirty=false,optedIn=false,watchTimer=null,watchStop=null,watchSerial=0;
   let energyGoal=N.parseEnergyGoal(),energyGoalAvailable=false;
   const valid=()=>!closed&&parentValid();
@@ -197,6 +199,7 @@
   el.innerHTML=`
    <section class="pn-panel" aria-label="Repas et apports du jour">
     <h4>Mes apports du jour</h4>
+    ${!readOnly&&store.estimateText?`<button type="button" class="pd-secondary" id="pn-simulate">Simuler un repas</button>`:''}
     ${compact&&!readOnly?`<button id="pn-quick" type="button" class="pd-primary" aria-expanded="false" aria-controls="pn-quick-types">📷 Prendre une photo</button>
     <div id="pn-quick-types" class="pn-quick-types" hidden role="group" aria-label="Quel repas ?">
       <p>Quel repas ?</p>${quickTypes.map(([label,type])=>`<button type="button" class="pd-secondary" data-meal-type="${esc(type)}">${esc(label)}</button>`).join('')}
@@ -240,6 +243,14 @@
     <div id="pn-list"${showJournal?'':' hidden'}></div>
     <div id="pn-editor" class="pn-editor" hidden>
       <h4 id="pn-editor-title">Déclarer un repas</h4>
+      <section id="pn-sim-panel" class="pn-chart" hidden aria-label="Simulation nutritionnelle">
+       <strong>Simulation · non enregistrée</strong>
+       <p class="pd-help">Décris le repas ou sélectionne une photo ci-dessous. Rien ne sera ajouté au journal ni au score avant validation. La description et/ou la photo sont envoyées à OpenAI uniquement quand tu demandes une estimation.</p>
+       <label>Description du repas<input id="pn-sim-description" type="text" maxlength="160" placeholder="Ex. assiette de riz et poisson" autocomplete="off"></label>
+       <button type="button" class="pd-secondary" id="pn-sim-estimate">Estimer la simulation</button>
+       <p class="pd-message" id="pn-sim-result" role="status" aria-live="polite"></p>
+       <p id="pn-sim-energy" aria-live="polite"></p>
+      </section>
       <label>Moment<select form="pd-meal-form" id="pn-type">${N.TYPES.map(t=>'<option>'+esc(t)+'</option>').join('')}</select></label>
       <div class="pn-camera"><label for="pn-camera-file">📷 Prendre une photo</label><input id="pn-camera-file" form="pd-meal-form" type="file" accept="image/*" capture="environment"><label for="pn-gallery-file">Choisir une image</label><input id="pn-gallery-file" form="pd-meal-form" type="file" accept="image/*"></div>
       <div id="pn-preview" hidden></div><p id="pn-photo-state" class="pd-help"></p>
@@ -270,7 +281,7 @@
   function refreshSuggest(){
    const b=$('name-estimate');if(!b)return;
    const text=editorText(),empty=N.CHART_KEYS.every(k=>$(k).value==='');
-   const show=text.length>=2&&empty&&!busy&&loaded;
+   const show=!simulation&&text.length>=2&&empty&&!busy&&loaded;
    b.hidden=!show;$('name-estimate-help').hidden=!show;
    if(show)b.textContent='✨ Estimer les apports de « '+(text.length>40?text.slice(0,40)+'…':text)+' »';
   }
@@ -365,12 +376,15 @@
    finally{if(valid())lock(false);}
   });
   function showPhoto(data){const box=$('preview');box.replaceChildren();box.hidden=!data;if(data){const image=document.createElement('img');image.alt='Photo du repas sélectionnée';image.src=data;box.append(image);}}
-  function showShareNote(){if($('share-note')){$('share-note-label').hidden=!optedIn||typeof photo!=='string';if($('share-note-label').hidden)$('share-note').checked=false;}}
-  function open(row,quickType){
+  function showShareNote(){if($('share-note')){$('share-note-label').hidden=simulation||!optedIn||typeof photo!=='string';if($('share-note-label').hidden)$('share-note').checked=false;}}
+  function open(row,quickType,simulate=false){
    if(!valid()||busy||!loaded)return;
    if(dirty&&!confirm('Abandonner la saisie de repas en cours ?'))return;
-   editing=row||null;draftId=row?.id||crypto.randomUUID();photo=undefined;photoToken++;dirty=false;
-   $('editor').hidden=false;$('editor-title').textContent=row?'Modifier le repas':'Déclarer un repas';
+   editing=row||null;draftId=row?.id||crypto.randomUUID();photo=undefined;photoToken++;dirty=false;simulation=simulate;
+   $('editor').hidden=false;$('editor-title').textContent=simulation?'Simuler un repas':row?'Modifier le repas':'Déclarer un repas';
+   $('sim-panel').hidden=!simulation;$('sim-description').value='';$('sim-result').textContent='';$('sim-energy').textContent='';
+   $('save').textContent=simulation?'Valider et enregistrer le repas':'Enregistrer le repas';
+   if($('text-estimate'))$('text-estimate').hidden=simulation;
    $('type').value=row?.type||quickType||'Déjeuner';
    const title=row?.name&&![row.type,N.defaultMealName(row.type)].includes(row.name)?row.name:'';
    $('name').value=title;$('name-settings').open=!!title;$('source').value=row?.source||'unknown';$('notes').value=row?.notes||'';
@@ -382,12 +396,13 @@
    if(!quickType)$('type').focus();
    return true;
   }
-  function reset(){editing=null;draftId=null;photo=undefined;photoToken++;dirty=false;$('editor').hidden=true;showPhoto(null);}
+  function reset(){editing=null;draftId=null;photo=undefined;photoToken++;dirty=false;simulation=false;$('editor').hidden=true;$('sim-description').value='';$('sim-result').textContent='';$('sim-energy').textContent='';showPhoto(null);}
   const events=el.querySelector('.pn-panel');
   events.addEventListener('input',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
   events.addEventListener('change',e=>{e.stopPropagation();if(e.target.closest('#pn-editor'))dirty=true;});
   events.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();}});
   $('add').addEventListener('click',()=>open(null));
+  $('simulate')?.addEventListener('click',()=>{if(open(null,null,true)){$('editor').scrollIntoView({block:'nearest'});$('sim-description').focus();}});
   if(compact&&!readOnly){
    function showTypes(show,focus=false){
     $('quick-types').hidden=!show;
@@ -407,13 +422,49 @@
   $('cancel').addEventListener('click',()=>{if(!dirty||confirm('Abandonner cette saisie ?'))reset();});
   for(const key of ['camera-file','gallery-file'])$(key).addEventListener('change',async e=>{
    const file=e.target.files[0];if(!file||busy||!valid())return;const token=++photoToken;lock(true);message('Compression locale de la photo…');
-   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;showPhoto(data);showShareNote();$('photo-state').textContent='Photo prête. Appuie sur « Enregistrer le repas » pour la garder dans ton journal.';$('remove-photo').hidden=false;message('');}}
+   try{const data=await compress(file);if(valid()&&token===photoToken){photo=data;dirty=true;if(simulation)clearSimulationValues();showPhoto(data);showShareNote();$('photo-state').textContent=simulation?'Photo prête pour la simulation. Elle ne sera enregistrée qu’après validation.':'Photo prête. Appuie sur « Enregistrer le repas » pour la garder dans ton journal.';$('remove-photo').hidden=false;message('');}}
    catch(_){message('Image illisible ou trop volumineuse. Essaie une photo JPEG.',true);}
    finally{if(valid())lock(false);}
   });
-  $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;showPhoto(null);showShareNote();$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
+  $('remove-photo').addEventListener('click',()=>{photo=null;dirty=true;if(simulation)clearSimulationValues();showPhoto(null);showShareNote();$('photo-state').textContent='Photo retirée à l’enregistrement.';$('remove-photo').hidden=true;$('camera-file').value='';$('gallery-file').value='';});
+  function simRow(){
+   return N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value||$('sim-description').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});
+  }
+  function simulationEnergy(){
+   if(!simulation)return;
+   try{const e=N.energySummary([simRow()]);$('sim-energy').textContent=e.total===null?'Énergie : non renseignée':'Énergie estimée : '+fmt(e.total)+' kcal'+(e.partial?' (apports partiels)':'');}
+   catch(_){$('sim-energy').textContent='Vérifie les quantités saisies.';}
+  }
+  function clearSimulationValues(){
+   if(!simulation)return;
+   for(const k of N.CHART_KEYS)$(k).value='';
+   $('source').value='unknown';$('sim-result').textContent='';simulationEnergy();
+  }
+  $('sim-description').addEventListener('input',clearSimulationValues);
+  for(const k of N.CHART_KEYS)$(k).addEventListener('input',simulationEnergy);
+  $('sim-estimate').addEventListener('click',async()=>{
+   if(!valid()||busy||!loaded||!simulation)return;
+   const description=clean160($('sim-description').value),withPhoto=typeof photo==='string',out=$('sim-result');
+   if(withPhoto&&(!store.previewPhoto||!optedIn)){out.textContent='Active l’analyse automatique des photos pour simuler cette photo, ou retire-la et utilise la description.';return;}
+   if(!withPhoto&&description.length<2){out.textContent='Décris ton repas ou choisis une photo.';return;}
+   lock(true);out.textContent='Estimation en cours…';
+   try{
+    const result=withPhoto?await store.previewPhoto(photo,description.length>=2?description:undefined):await store.estimateText(description);
+    if(!valid()||!simulation)return;
+    if(result?.state==='limited'){out.textContent='Limite quotidienne d’analyses atteinte.';return;}
+    if(result?.state==='uncertain'){out.textContent=result.detail==='portion_needed'?'Précise la portion ou la composition.':'Aliment non reconnu. Précise la description.';return;}
+    if(result?.state!=='ready')throw Error('analyse');
+    const proposed=N.textSuggestion(Object.fromEntries(N.CHART_KEYS.map(k=>[k,''])),result.estimate);
+    if(!Object.keys(proposed).length)throw Error('analyse');
+    for(const k of N.CHART_KEYS)$(k).value=proposed[k]??'';
+    $('source').value='estimate';dirty=true;simulationEnergy();
+    const standard=result.detail==='standard_portion'&&Number.isFinite(result.portionGrams)&&result.portionGrams>=1&&result.portionGrams<=2000;
+    out.textContent=(standard?'Portion supposée : '+fmt(result.portionGrams)+' g. ':'')+'Estimation modifiable, non enregistrée.';
+   }catch(e){if(valid())out.textContent=estimateError(e);}
+   finally{if(valid()){lock(false);refreshSuggest();}}
+  });
   async function runTextEstimate(description,out,focusEl){
-   if(!valid()||busy||!loaded)return;
+   if(!valid()||busy||!loaded||simulation)return;
    const msg={set textContent(t){out(t);}};
    if(description.length<2||description.length>160){msg.textContent='Décris l’aliment et, si possible, la portion.';focusEl?.focus();return;}
    const draft=Object.fromEntries(N.CHART_KEYS.map(k=>[k,$(k).value]));
@@ -439,9 +490,10 @@
   for(const key of ['name','notes',...N.CHART_KEYS])$(key).addEventListener('input',refreshSuggest);
   $('save').addEventListener('click',async()=>{
    if(!valid()||busy||!loaded)return;
-   let row;try{row=N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
+   let row;try{row=simulation?simRow():N.parseMeal(date,draftId,{name:$('name').value,type:$('type').value,notes:$('notes').value,source:$('source').value,...Object.fromEntries(Object.keys(N.FIELDS).map(k=>[k,$(k).value]))});}catch(err){message(err.message,true);return;}
+   if(simulation&&N.CHART_KEYS.every(k=>row[k]===null)&&row.water===null){message('Estime ou renseigne les apports avant de valider la simulation.',true);return;}
    lock(true);message('Enregistrement…');
-   try{const saved=await store.save(row,photo,{analyze:optedIn,shareNote:$('share-note')?.checked===true});if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message(saved.analysis?.state==='queued'?'Photo enregistrée · analyse en cours.':saved.hasPhoto&&N.CHART_KEYS.every(k=>saved[k]===null)?'Photo enregistrée. Saisis les apports pour mettre le graphique à jour.':'Repas enregistré · compteurs actualisés.');void onChange();}
+   try{const saved=await store.save(row,photo,{analyze:optedIn,shareNote:$('share-note')?.checked===true,skipAnalysis:simulation});if(!valid())return;rows=rows.filter(r=>r.id!==saved.id).concat(saved);reset();render();message(saved.analysis?.state==='queued'?'Photo enregistrée · analyse en cours.':saved.hasPhoto&&N.CHART_KEYS.every(k=>saved[k]===null)?'Photo enregistrée. Saisis les apports pour mettre le graphique à jour.':'Repas enregistré · compteurs actualisés.');void onChange();}
    catch(_){message('Enregistrement impossible. La saisie reste disponible.',true);}
    finally{if(valid())lock(false);}
   });
