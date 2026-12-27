@@ -3,7 +3,7 @@ titre: Simuler les apports d'un repas avant validation
 type: us
 ---
 # US
-## Simulation nutritionnelle sans impact sur le score
+## LEG-0015 — Simulation nutritionnelle sans impact sur le score
 Priorité: normale
 En tant qu'utilisateur du Général, je veux simuler les apports d'un repas avant de le valider afin de pouvoir comparer ou ajuster mes choix alimentaires sans modifier mon score ni mon journal.
 Critères d'acceptation:
