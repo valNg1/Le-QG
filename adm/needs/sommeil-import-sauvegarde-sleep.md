@@ -3,7 +3,7 @@ titre: Import local des sauvegardes Sleep as Android
 type: us
 ---
 # US
-## Importer ma nuit et ses phases depuis Le Général
+## LEG-0012 — Importer ma nuit et ses phases depuis Le Général
 Priorité: haute
 En tant qu’utilisateur, je veux sélectionner depuis Le Général une sauvegarde locale de Sleep as Android actualisée par l'application, afin de consulter la durée et les phases sans ouvrir Sleep chaque matin ni installer une application.
 Critères d'acceptation:
