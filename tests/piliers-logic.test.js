@@ -245,3 +245,41 @@ test('Mental v2 : quatre actions à 6,25 points, données absentes provisoires, 
  assert.ok(!P.remainingActions({mental:{version,meditation:true}}).some(a=>a.id==='mental-meditation'));
  assert.ok(!P.remainingActions({mental:{}}).some(a=>a.id==='mental-meditation'));
 });
+
+const excessRef={mode:'custom',protein:100,carbs:200,fat:100,fiber:40};
+const excessMeals=(p=1,c=1,f=1,fi=1)=>[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.30],['Collation',.10]].map(([type,part])=>({type,protein:100*part*p,carbs:200*part*c,fat:100*part*f,fiber:40*part*fi}));
+const dailyPlan=(meals,ref=excessRef)=>P.nutritionMealPlan(meals,ref,{dailyExcess:true});
+test('LEG-0016 : 100 % sans sanction, dépassement progressif par apport sans double peine',()=>{
+ assert.equal(dailyPlan(excessMeals()).score,25);
+ const modest=dailyPlan(excessMeals(1.1)),high=dailyPlan(excessMeals(1.5));
+ assert.equal(modest.score,24.43);
+ assert.equal(high.score,22.92);
+ assert.equal(modest.dailyExcesses[0].key,'protein');
+ assert.equal(modest.dailyExcesses[0].target,100);
+ assert.equal(modest.dailyExcesses[0].total,110);
+ assert.equal(modest.dailyExcesses[0].penalty,.57);
+ assert.ok(high.slots.every(s=>s.points<=6.25));
+ assert.equal(P.nutritionMealPlan(excessMeals(1.1),excessRef).score,25,'historical v1 stays intact');
+});
+test('LEG-0016 : boissons incluses, fibres sans plafond, référence indicative inchangée',()=>{
+ const meals=excessMeals();
+ const plan=dailyPlan([...meals,{type:'Boisson',carbs:50}]);
+ assert.equal(plan.score,23.75);
+ assert.equal(plan.dailyExcesses[0].key,'carbs');
+ assert.equal(plan.dailyExcesses[0].total,250);
+ assert.equal(plan.trends.find(x=>x.key==='carbs').status,'above');
+ assert.equal(dailyPlan(excessMeals(1,1,1,2)).score,25);
+ const workshop={mode:'workshop'};
+ assert.deepEqual(dailyPlan(meals,workshop),P.nutritionMealPlan(meals,workshop));
+});
+test('LEG-0016 : apports manquants préservés, pas de compensation ni de points inventés',()=>{
+ const meals=excessMeals(1.1,1,0,1).map(({fat,...rest})=>rest);
+ const plan=dailyPlan(meals);
+ assert.equal(plan.score,18.18);
+ assert.ok(plan.slots.every(s=>s.values.find(v=>v.key==='fat').total===null));
+ assert.equal(dailyPlan([{type:'Petit déjeuner',hasPhoto:true}]).score,null);
+ assert.equal(dailyPlan(meals,{mode:'none'}).score,null);
+ const partial=dailyPlan([{type:'Petit déjeuner',protein:120}]);
+ assert.ok(partial.score>=0&&partial.score<=1.5625);
+ assert.equal(partial.dailyExcesses[0].penalty,0,'severe per-meal penalty already below daily cap');
+});

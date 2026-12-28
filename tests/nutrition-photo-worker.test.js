@@ -204,3 +204,38 @@ test('photo indéterminable : une seule tentative après portion_needed, aucune 
  assert.deepEqual(await A.analyzePhoto(photo.jpeg,{key:'synthetic',model:'synthetic',fetch,description:'Un plat'}),{detail:'portion_needed',estimate:null});
  assert.equal(count,3);
 });
+
+test('un plat composé usuel sans poids peut recevoir une estimation standard à la relance',async()=>{
+ const requests=[];
+ const uncertain={quality:'portion_needed',portionGrams:null,protein:null,carbs:null,fat:null,fiber:null};
+ const standard={quality:'standard_portion',portionGrams:350,protein:24,carbs:44,fat:16,fiber:5};
+ const fetch=async(_,options)=>{
+  requests.push(JSON.parse(options.body));
+  const result=requests.length===1?uncertain:standard;
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+ };
+ assert.deepEqual(await A.analyzeText('Plat de lasagnes',{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:350,estimate:{protein:24,carbs:44,fat:16,fiber:5}});
+ assert.equal(requests.length,2);
+ assert.match(requests[1].instructions,/generic recipe profile/i);
+});
+
+test('la relance texte accepte une estimation valide avec masse, même si le modèle choisit estimable',async()=>{
+ const requests=[];
+ const uncertain={quality:'portion_needed',portionGrams:null,protein:null,carbs:null,fat:null,fiber:null};
+ const standard={quality:'estimable',portionGrams:470,protein:25,carbs:74,fat:18,fiber:7};
+ const fetch=async(_,options)=>{
+  requests.push(JSON.parse(options.body));
+  const result=requests.length===1?uncertain:standard;
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+ };
+ assert.deepEqual(await A.analyzeText('Assiette de couscous, 1 biscuit, 1 orange',{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:470,estimate:{protein:25,carbs:74,fat:18,fiber:7}});
+ assert.equal(requests.length,2);
+});
+
+test('une estimation de relance sans masse plausible ne devient pas une portion standard',async()=>{
+ for(const portionGrams of [null,2]){
+  let count=0;
+  const fetch=async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(++count===1?{quality:'portion_needed',portionGrams:null,protein:null,carbs:null,fat:null,fiber:null}:{quality:'estimable',portionGrams,protein:24,carbs:44,fat:16,fiber:5})}]}]});
+  assert.deepEqual(await A.analyzeText('Assiette de couscous',{key:'synthetic',model:'synthetic',fetch}),{detail:'portion_needed',estimate:null});
+ }
+});

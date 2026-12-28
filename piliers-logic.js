@@ -65,7 +65,7 @@
  const valueOrNull=v=>known(v)?v:null;
  const relative=(total,target)=>target>0&&known(total)?total/target:null;
  const bandStatus=(r,key)=>r===null?'unknown':r<.8?'below':r>1.2&&key!=='fiber'?'above':'aligned';
- function nutritionMealPlan(meals=[],reference){
+ function nutritionMealPlan(meals=[],reference,{dailyExcess=false}={}){
   const blocks=new Map(mealParts.map(([type])=>[type,[]]));
   for(const meal of meals)blocks.get(meal.type)?.push(meal);
   const slots=mealParts.map(([type,part])=>{
@@ -87,8 +87,32 @@
    const target=values.length?round(sum(values.map(x=>x.target))):null;
    return {key,label:N.FIELDS[key][0],total,target,status:bandStatus(relative(total,target),key)};
   });
+  const personal=dailyExcess&&N.parseReference(reference).mode==='custom';
+  const dailyExcesses=[];
+  if(personal){
+   const ref=N.parseReference(reference),totals=N.totals(meals);
+   const credit=v=>v.target>0&&v.total!==null?(v.status==='below'?relative(v.total,v.target)/.8:v.status==='above'?1.2/relative(v.total,v.target):1)*6.25/4:0;
+   const factors=Object.fromEntries(N.CHART_KEYS.map((key,i)=>{
+    const total=totals[key].total,target=ref[key];
+    if(key==='fiber'||total===null||total<=target)return [key,1];
+    const earned=sum(slots.map(slot=>credit(slot.values[i])));
+    const limit=6.25*target/total,adjusted=Math.min(earned,limit);
+    dailyExcesses.push({key,label:N.FIELDS[key][0],total,target,penalty:round(earned-adjusted)});
+    trends[i]={key,label:N.FIELDS[key][0],total,target,status:'above'};
+    return [key,earned>0?adjusted/earned:1];
+   }));
+   if(Object.values(factors).some(f=>f<1)){
+    // Arrondi cumulatif : la somme affichée des repas reste égale au score.
+    let cumulative=0,displayed=0;
+    for(const slot of slots){
+     if(slot.points===null)continue;
+     cumulative+=sum(slot.values.map(v=>credit(v)*factors[v.key]));
+     const next=round(cumulative);slot.points=round(next-displayed);displayed=next;
+    }
+   }
+  }
   const scores=slots.map(x=>x.points).filter(known);
-  return {version:1,logged:slots.filter(x=>x.values.some(v=>v.total!==null)).length,score:scores.length?round(sum(scores)):null,slots,trends};
+  return {version:personal?2:1,logged:slots.filter(x=>x.values.some(v=>v.total!==null)).length,score:scores.length?round(sum(scores)):null,slots,trends,...(personal?{dailyExcesses}:{})};
  }
  function cockpitScore(input={}){
   const final=dayScore(input).pillars, plan=input.nutrition?.mealPlan, m=input.mobility||{};

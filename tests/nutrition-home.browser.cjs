@@ -108,7 +108,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
       const older=NutritionLogic.parseMeal(yesterday(),id,{name:'Repas de la veille',type:'Dîner',protein:20});
-      const rows=[[NutritionLogic.mealId(day(),id),sample],[NutritionLogic.mealId(yesterday(),id),older],[`piliers-v1-${yesterday()}`,{sleep:{target:450,night:420,nap:0},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}}],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
+      const rows=[...(sessionStorage.getItem('uat-excess-only')?[]:[[NutritionLogic.mealId(day(),id),sample]]),[NutritionLogic.mealId(yesterday(),id),older],[`piliers-v1-${yesterday()}`,{sleep:{target:450,night:420,nap:0},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}}],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
       return list(rows.map(([key,value])=>snap(key,value)));
      }
      return {...list([]),...snap('',journal.get(path))};
@@ -714,6 +714,23 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).getByText(/Protéines 8 g/).waitFor();
  assert.equal(page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}) ? await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).count():0,1);
+ // LEG-0016 : un cumul journalier à 110 % réduit le score Nutrition, même si chaque repas est dans sa tolérance.
+ const beforeExcess=await page.evaluate(()=>{
+  const backup={meals:sessionStorage.getItem('uat-meals'),ref:sessionStorage.getItem('test-nutrition-reference'),journal:sessionStorage.getItem('uat-journal')};
+  const day=HealthLogic.lastDays(new Date(),1)[0],parts=[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.30],['Collation',.10]];
+  const meals=parts.map(([type,part],i)=>{const id='00000000-0000-0000-0000-'+String(i+500).padStart(12,'0');return ['performance-meal-'+day+'-'+id,{date:day,id,type,name:type,source:'label',protein:110*part,carbs:200*part,fat:100*part,fiber:40*part}];});
+  sessionStorage.setItem('uat-meals',JSON.stringify(meals));
+  sessionStorage.setItem('uat-excess-only','1');
+  sessionStorage.setItem('test-nutrition-reference',JSON.stringify({mode:'custom',protein:100,carbs:200,fat:100,fiber:40}));
+  return backup;
+ });
+ await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.locator('#lg-detail-score').getByText(/24,4.*25.*Déclaré/).waitFor();
+ await page.getByText(/Points par repas/).click();
+ await page.getByText(/Protéines : 110 \/ 100 g/).waitFor();
+ await page.locator('.lg-meal-breakdown').getByText(/seuil de score.*100 %/i).waitFor();
+ await page.evaluate(backup=>{sessionStorage.removeItem('uat-excess-only');for(const [k,v] of Object.entries({'uat-meals':backup.meals,'test-nutrition-reference':backup.ref,'uat-journal':backup.journal})){if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v);}},beforeExcess);
+ await page.reload();
  // Un ancien entraînement prévu n'est pas crédité en enregistrant seulement l'éveil.
  await page.evaluate(()=>{
   const journal=new Map(JSON.parse(sessionStorage.getItem('uat-journal')));
