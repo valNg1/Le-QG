@@ -173,9 +173,9 @@
    throw Error('Image trop volumineuse après compression.');
   }finally{URL.revokeObjectURL(url);}
  }
- function chartMarkup(model,pref,mealCount){
+ function chartMarkup(model,pref,mealCount,dailyScoring=false){
   const pct=v=>Math.max(0,Math.min(100,v/model.max*100));
-  const note=pref.mode==='workshop'?'Exemple atelier sportif 73 kg : protéines 110–146 g, glucides env. 292 g, lipides 58–73 g, fibres env. 30 g. Les pourcentages utilisent la borne basse des fourchettes. Ces repères ne sont pas une cible individuelle.':pref.mode==='custom'?'Comparaison avec les repères personnels renseignés. 100 % est un point de référence, pas une limite maximale.':'Quantités cumulées en grammes. Choisis un repère pour afficher la comparaison en pourcentage.';
+  const note=pref.mode==='workshop'?'Exemple atelier sportif 73 kg : protéines 110–146 g, glucides env. 292 g, lipides 58–73 g, fibres env. 30 g. Les pourcentages utilisent la borne basse des fourchettes. Ces repères ne sont pas une cible individuelle.':pref.mode==='custom'?(dailyScoring?'Comparaison avec les repères personnels renseignés. Le seuil de score journalier est de 100 % pour protéines, glucides et lipides ; il ne constitue pas une limite médicale.':'Comparaison avec les repères personnels renseignés. 100 % est un point de référence, pas une limite maximale.'):'Quantités cumulées en grammes. Choisis un repère pour afficher la comparaison en pourcentage.';
   return `<div class="pn-chart-heading"><strong>Apports cumulés</strong><small>${model.unit==='%'?'% du repère':'Grammes'}</small></div>
    <div class="pn-chart-frame">
     <div class="pn-chart-axis" aria-hidden="true">${model.ticks.map(v=>`<span style="bottom:${pct(v)}%">${fmt(v)}${model.unit}</span>`).join('')}</div>
@@ -354,7 +354,7 @@
    panel.open=true;panel.scrollIntoView({block:'center'});
   });
   function renderChart(totals=N.totals(rows)){
-   $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length);
+   $('chart').innerHTML=chartMarkup(N.chartModel(totals,reference),reference,rows.length,!readOnly);
    renderReferenceProposal();
   }
   function showReference(){
