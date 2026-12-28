@@ -12,3 +12,8 @@ Critères d'acceptation:
 - Le repas déjà enregistré peut être réestimé sans doublon ni écraser les apports déjà saisis.
 - L'attente et le résultat sont visibles près du bouton ; une erreur permet de réessayer sans perdre la saisie.
 - Les quotas, le consentement, le barème et la confidentialité restent inchangés.
+
+## Recette complémentaire — portions de plats préparés
+- Un plat composé usuel décrit avec des accompagnements dénombrés doit pouvoir être estimé sur la base de portions habituelles, sans imposer les grammes ni une recette exacte. Les hypothèses restent estimatives et modifiables.
+- Une relance avec une masse plausible et des apports valides doit être acceptée même si le fournisseur choisit le libellé estimable ; une masse absente ou incohérente ne devient pas une portion confirmée.
+- Les repas indéterminables restent à préciser. Les parcours photo, simulation, consentement et quotas sont préservés.
