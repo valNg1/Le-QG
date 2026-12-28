@@ -3,7 +3,7 @@ titre: Nutrition — pénaliser les excès des apports
 type: us
 ---
 # US
-## Prendre en compte les dépassements des repères nutritionnels personnalisés
+## LEG-0016 — Prendre en compte les dépassements des repères nutritionnels personnalisés
 Priorité: haute
 
 En tant qu’utilisateur, je veux que le score Nutrition reflète aussi les excès d’un apport par rapport à mes repères validés, afin que le score valorise l’équilibre et non l’accumulation.
