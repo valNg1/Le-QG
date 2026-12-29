@@ -11,3 +11,5 @@ Critères d'acceptation:
 - Les semaines passées ne sont pas hachurées ; la semaine en cours peut rester provisoire.
 - Le score, les données manquantes et l'historique restent inchangés ; aucune valeur manquante n'est assimilée à zéro.
 - Les détails historiques signalent les données partielles sans présenter une journée passée comme provisoire.
+
+- La règle s’applique aux vues 7 jours, 30 jours et Semaine, tant au total qu’à chaque pilier isolé. Les détails des périodes closes utilisent « données partielles » et non « provisoire ».
