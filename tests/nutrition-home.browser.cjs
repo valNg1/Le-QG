@@ -71,6 +71,8 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   let tasks=JSON.parse(sessionStorage.getItem('uat-tasks')||'[{"id":"p1","title":"Priorité","star":true,"done":false}]');
   const saveTasks=items=>{tasks=items;sessionStorage.setItem('uat-tasks',JSON.stringify(items));};
   const yesterday=()=>HealthLogic.lastDays(new Date(),2)[0];
+  const twoDaysAgo=()=>HealthLogic.lastDays(new Date(),3)[0];
+  const previousWeekDay=()=>HealthLogic.lastDays(new Date(),9)[0];
   const meals=new Map(JSON.parse(sessionStorage.getItem('uat-meals')||'[]')), journal=new Map(JSON.parse(sessionStorage.getItem('uat-journal')||'[]'));
   const persistFixture=()=>{sessionStorage.setItem('uat-meals',JSON.stringify([...meals]));sessionStorage.setItem('uat-journal',JSON.stringify([...journal]));};
   const saved=window.saved=[];
@@ -109,7 +111,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
      if(path===base.slice(0,-1)){
       const sample=NutritionLogic.parseMeal(day(),id,{name:'Petit déjeuner',type:'Petit déjeuner',protein:16,carbs:133,fat:21,fiber:5,source:'estimate'});
       const older=NutritionLogic.parseMeal(yesterday(),id,{name:'Repas de la veille',type:'Dîner',protein:20});
-      const rows=[...(sessionStorage.getItem('uat-excess-only')?[]:[[NutritionLogic.mealId(day(),id),sample]]),[NutritionLogic.mealId(yesterday(),id),older],[`piliers-v1-${yesterday()}`,{sleep:{target:450,night:420,nap:0},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}}],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
+      const rows=[...(sessionStorage.getItem('uat-excess-only')?[]:[[NutritionLogic.mealId(day(),id),sample]]),[NutritionLogic.mealId(yesterday(),id),older],[`piliers-v1-${previousWeekDay()}`,{mobility:{routine:true,plan:'yoga'}}],[`piliers-v1-${twoDaysAgo()}`,{mobility:{routine:true,plan:'yoga'}}],[`piliers-v1-${yesterday()}`,{sleep:{target:450,night:420,nap:0},mobility:{routine:true},mental:{social:true,emotion:true,cognitive:false}}],...meals.entries(),...[...journal].map(([p,v])=>[p.slice(base.length),v])].filter(([key])=>key>=start&&key<=end);
       return list(rows.map(([key,value])=>snap(key,value)));
      }
      return {...list([]),...snap('',journal.get(path))};
@@ -241,14 +243,28 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
 
  await page.getByRole('button',{name:'30 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),30);
+ assert.equal(await page.locator('[data-lg-history-point]:not(:last-child) .is-partial').count(),0,'jours passés pleins en 30 jours');
  assert.ok(await page.locator('[data-lg-history-point][data-missing]').count()>0);
  await page.getByRole('button',{name:'7 jours',exact:true}).click();
  assert.equal(await page.locator('[data-lg-history-point]').count(),7);
  assert.deepEqual(await page.locator('.lg-history-legend li').allTextContents(),['Sommeil','Nutrition','Activité','Mental']);
  const oldDay=page.locator('[data-lg-history-point]').nth(5);
+ const partialDay=page.locator('[data-lg-history-point]').nth(4);
  const lastDay=page.locator('[data-lg-history-point]').last();
  assert.ok(await lastDay.locator('[data-lg-segment="nutrition"]').count());
  assert.ok(await oldDay.locator('[data-lg-segment="sleep"]').count());
+ assert.ok(await partialDay.locator('[data-lg-segment="mobility"]').count());
+ assert.equal(await partialDay.locator('.is-partial').count(),0,'jour passé plein malgré une activité partielle');
+ assert.match(await partialDay.getAttribute('title'),/données partielles/);
+ assert.equal(await lastDay.locator('[data-lg-segment="nutrition"].is-partial').count(),1,'aujourd’hui reste hachuré');
+ assert.match(await lastDay.getAttribute('title'),/provisoire/);
+ await page.getByLabel('Série du graphique').selectOption('mobility');
+ assert.equal(await partialDay.locator('i').count(),1);
+ assert.equal(await partialDay.evaluate(el=>el.classList.contains('lg-trend-partial')),false);
+ assert.match(await partialDay.getAttribute('title'),/données partielles/);
+ await page.getByLabel('Série du graphique').selectOption('nutrition');
+ assert.equal(await lastDay.evaluate(el=>el.classList.contains('lg-trend-partial')),true);
+ await page.getByLabel('Série du graphique').selectOption('global');
  assert.match(await lastDay.locator('.lg-history-pct').textContent(),/%/);
  assert.equal(await page.locator('[data-lg-history-point][data-missing] [data-lg-segment]').count(),0);
  await page.getByLabel('Série du graphique').selectOption('sleep');
@@ -258,6 +274,16 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
 
  await page.getByRole('button',{name:'Semaine',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Semaine',exact:true}).getAttribute('aria-pressed'),'true');
+ const weeks=page.locator('[data-lg-history-point]');
+ const oldWeek=weeks.nth((await weeks.count())-2);
+ const currentWeek=weeks.last();
+ assert.ok(await oldWeek.locator('[data-lg-segment="mobility"]').count());
+ assert.equal(await oldWeek.locator('.is-partial').count(),0,'semaine passée pleine');
+ assert.match(await oldWeek.getAttribute('title'),/données partielles/);
+ assert.ok(await currentWeek.locator('.is-partial').count(),'semaine courante hachurée si incomplète');
+ await page.getByLabel('Série du graphique').selectOption('mobility');
+ assert.equal(await oldWeek.evaluate(el=>el.classList.contains('lg-trend-partial')),false);
+ await page.getByLabel('Série du graphique').selectOption('global');
  await page.getByRole('button',{name:'Sommeil',exact:true}).click();
  await page.locator('input[name=target]').fill('450');
  await page.locator('input[name=night]').fill('405');
