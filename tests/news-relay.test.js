@@ -64,3 +64,10 @@ test('affichage : le texte d’un éditeur ne devient jamais du code',()=>{
  assert.match(html,/target="_blank" rel="noopener noreferrer"/);
  assert.ok(!N.card({title:'t',url:'javascript:alert(1)'}).includes('javascript:'));
 });
+test('la page ne contient plus de clé et passe par le relais',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ assert.ok(!/pub_[0-9a-zA-Z]{20,}/.test(html));
+ assert.ok(!html.includes('newsdata.io/api'));
+ assert.match(html,/const NEWS_RELAY = "https:\/\/[a-z0-9-]+\.vercel\.app\/api\/news"/);
+ assert.match(html,/<script src="news-logic\.js\?v=/);
+});

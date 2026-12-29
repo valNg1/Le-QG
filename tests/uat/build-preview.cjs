@@ -26,7 +26,7 @@ fixture='(()=>{'+fixture+'\n})();\n';
 html=html.replace(/<script src="https?:[^"]*"><\/script>/g,'')
  .replace(/<link[^>]+(?:https?:\/\/|rel="manifest")[^>]*>/g,'')
  .replace(/\/\/ ── SERVICE WORKER ──[\s\S]*?(?=\/\/ ════════════════════════════════════════════)/,'')
- .replace(/const NEWS_KEY\s*=.*?;/,'const NEWS_KEY = "";')
+ .replace(/const NEWS_RELAY\s*=.*?;/,'const NEWS_RELAY = "";')
  .replace(/const FB_CONFIG = \{[\s\S]*?\};/,'const FB_CONFIG = { projectId:"recette-locale-simulee" };')
  .replace('<title>Le Général</title>','<title>Le Général · Recette V2.1</title>')
  .replace('<meta charset="UTF-8">',`<meta charset="UTF-8"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; worker-src 'none'"><script src="recette-fixtures.js"></script>`)

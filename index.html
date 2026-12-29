@@ -32,6 +32,7 @@
 <script src="sleep-dashboard.js?v=3.4.35"></script>
 <script src="sleep-file-import.js?v=3.4.35"></script>
 <script src="piliers-ui.js?v=3.4.38"></script>
+<script src="news-logic.js?v=3.4.39"></script>
 <script src="todo-ui.js?v=3.4.5"></script>
 <link rel="stylesheet" href="piliers.css?v=3.4.28">
 <style>
@@ -5098,9 +5099,9 @@ function renderTachesConfig() {
 }
 
 // ════════════════════════════════════════════
-// ACTUALITÉS — NewsData.io
+// ACTUALITÉS — relais serveur (news-relay/), aucune clé dans la page
 // ════════════════════════════════════════════
-const NEWS_KEY = "pub_162cf52f9dba475c941badc4bbc4e5ef";
+const NEWS_RELAY = "https://le-general-news.vercel.app/api/news";
 const NEWS_FILS = [
   { id:"fr",      label:"🇫🇷 France",   country:"fr", language:"fr", q:"" },
   { id:"world",   label:"🌍 Monde",     country:"",  language:"fr", q:"world" },
@@ -5191,36 +5192,16 @@ async function fetchActu(filId, force=false, targetId="media-detail-zone", limit
     if (el) el.innerHTML = `<div class="loading">Chargement...</div>`;
   }
 
-  const buildUrl = (withDomain) => {
-    let url = `https://newsdata.io/api/1/latest?apikey=${NEWS_KEY}&size=8`;
-    if (fil.country) url += `&country=${fil.country}`;
-    if (fil.language) url += `&language=${fil.language}`;
-    if (fil.q) url += `&q=${encodeURIComponent(fil.q)}`;
-    if (fil.domain && withDomain) {
-      // newsdata.io a utilisé différents noms de paramètre selon les versions de son API —
-      // on envoie les deux pour maximiser la compatibilité.
-      url += `&domainurl=${encodeURIComponent(fil.domain)}&domain=${encodeURIComponent(fil.domain.replace(/\.com$|\.org$|\.net$/,""))}`;
-    }
-    url += "&category=top";
-    return url;
-  };
-
   try {
-    let res = await fetch(buildUrl(true));
-    let data = await res.json();
-    // Repli sans filtre de domaine si : erreur API, OU réponse vide (le filtre ne matche rien)
-    if (fil.domain && (data.status !== "success" || !(data.results||[]).length)) {
-      console.log("fetchActu: filtre domaine sans résultat/en erreur, repli général:", data.message||"résultats vides");
-      res = await fetch(buildUrl(false));
-      data = await res.json();
-    }
-    if (data.status !== "success") throw new Error(data.message||"API error");
-    const articles = (data.results||[]).map(a => ({
+    const res = await fetch(`${NEWS_RELAY}?fil=${encodeURIComponent(filId)}`);
+    const data = await res.json();
+    if (!res.ok || !Array.isArray(data.articles)) throw new Error(data.error||"API error");
+    const articles = data.articles.map(a => ({
       title: a.title||"",
-      desc: a.description ? a.description.substring(0,120)+"…" : "",
-      source: a.source_name||a.source_id||"—",
-      url: a.link||"#",
-      image: a.image_url||null,
+      desc: a.desc ? a.desc+"…" : "",
+      source: a.source||"—",
+      url: a.url,
+      image: a.image||null,
       date: a.pubDate ? new Date(a.pubDate).toLocaleDateString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "",
     }));
     actuCache[filId] = { ts: now, articles };
@@ -5241,16 +5222,7 @@ function renderActu(articles, targetId="actu-zone-home") {
   const el = document.getElementById(targetId);
   if (!el) return;
   if (!articles.length) { el.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px 0;">Aucun article pour l'instant</div>`; return; }
-  el.innerHTML = articles.map(a => `
-    <div onclick="window.open('${a.url}','_blank')" style="display:flex;gap:12px;background:var(--surface);border-radius:var(--r-sm);border:1px solid var(--border);padding:12px;margin-bottom:8px;cursor:pointer;transition:border-color .15s;">
-      ${a.image ? `<img src="${a.image}" style="width:72px;height:72px;border-radius:var(--r-sm);object-fit:cover;flex-shrink:0;" onerror="this.style.display='none'">` : `<div style="width:72px;height:72px;border-radius:var(--r-sm);background:var(--surface2);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:28px;">📰</div>`}
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:10px;font-weight:700;color:var(--yellow);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">${a.source}</div>
-        <div style="font-size:13px;font-weight:600;color:var(--text);line-height:1.4;margin-bottom:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${a.title}</div>
-        ${a.desc ? `<div style="font-size:11px;color:var(--muted);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${a.desc}</div>` : ""}
-        <div style="font-size:10px;color:var(--muted2);margin-top:4px;">${a.date}</div>
-      </div>
-    </div>`).join("");
+  el.innerHTML = articles.map(NewsLogic.card).join("");
 }
 
 // ════════════════════════════════════════════
@@ -5433,7 +5405,7 @@ document.addEventListener("keydown", function(e) {
 
 
 // ── AUTO-UPDATE DETECTION (sans service worker) ──
-const APP_VERSION = "3.4.38";
+const APP_VERSION = "3.4.39";
 console.log("📦 Le Général v" + APP_VERSION);
 const footerVersionEl = document.getElementById("footer-version");
 if (footerVersionEl) footerVersionEl.textContent = "Le Général v" + APP_VERSION;
