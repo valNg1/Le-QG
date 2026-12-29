@@ -338,6 +338,7 @@
    finally{saving=false;}
   }
   function calendar(){
+   const currentDay=H.dateKey(now()),currentWeek=monday(currentDay);
    const thisWeek=days.filter(d=>d>=activationDays);
    const score=day=>P.cockpitScore(scoredRow(day));
    const totals=P.weekCockpit(thisWeek.map(score));
@@ -348,8 +349,8 @@
     if(!weekly.has(week))weekly.set(week,[]);
     weekly.get(week).push(score(day));
    }
-   const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekCockpit(list),slots:list.length*4})):
-    days.slice(period==='30'?-30:-7).map(day=>({label:dateText(day,{weekday:'short',day:'numeric',month:'short'}),short:dateText(day,{day:'numeric'}),score:score(day),slots:4}));
+   const buckets=period==='week'?[...weekly].slice(-6).map(([m,list])=>({label:dateText(m,{day:'numeric',month:'short'}),short:dateText(m,{day:'numeric',month:'numeric'}),score:P.weekCockpit(list),slots:list.length*4,active:m===currentWeek})):
+    days.slice(period==='30'?-30:-7).map(day=>({label:dateText(day,{weekday:'short',day:'numeric',month:'short'}),short:dateText(day,{day:'numeric'}),score:score(day),slots:4,active:day===currentDay}));
    return {totals,buckets};
   }
   function chart(buckets){
@@ -362,7 +363,7 @@
    }
    const scoreText=b=>{
     const p=point(b);
-    return p.value===null?'Aucun score':fmt(p.value)+' %'+(p.partial?' · provisoire':'');
+    return p.value===null?'Aucun score':fmt(p.value)+' %'+(p.partial?(b.active?' · provisoire':' · données partielles'):'');
    };
    const pillarText=(b,k)=>{
     const v=b.score.pillars[k];
@@ -372,15 +373,15 @@
    const legend=stacked?`<ul class="lg-history-legend" aria-label="Couleurs des piliers">${P.KEYS.map(k=>`<li class="${k}"><i aria-hidden="true"></i>${titles[k]}</li>`).join('')}</ul>`:'';
    return `${legend}<div class="lg-chart-grid" style="--history-days:${buckets.length}" aria-hidden="true"><div class="lg-chart-scale"><span>100 %</span><span>50 %</span><span>0 %</span></div>
    <div class="lg-trend ${metric}${stacked?' lg-trend-stacked':''}">${buckets.map(b=>{
-    const p=point(b),v=p.value,missing=v===null,partial=!missing&&p.partial;
+    const p=point(b),v=p.value,missing=v===null,partial=b.active&&!missing&&p.partial;
     const segments=stacked&&!missing?P.historySegments(b.score,weekly,b.slots/4):[];
-    const bars=stacked?segments.filter(x=>x.value!==null&&x.value>0).map(x=>`<i class="lg-history-segment ${x.key}${x.partial?' is-partial':''}" data-lg-segment="${x.key}" style="--pct:${x.value}%"></i>`).join(''):`<i style="--pct:${v??0}%"></i>`;
+    const bars=stacked?segments.filter(x=>x.value!==null&&x.value>0).map(x=>`<i class="lg-history-segment ${x.key}${b.active&&x.partial?' is-partial':''}" data-lg-segment="${x.key}" style="--pct:${x.value}%"></i>`).join(''):`<i style="--pct:${v??0}%"></i>`;
     const zero=stacked&&v===0?`<i class="lg-history-zero"></i>`:'';
     const value=!missing&&!dense?`<span class="lg-history-pct" style="--history-value:${v}%">${fmt(v)} %</span>`:'';
     return `<div class="lg-trend-point${!stacked&&partial?' lg-trend-partial':''}" data-lg-history-point${missing?' data-missing':v===0?' data-zero':''} title="${esc(b.label+' : '+scoreText(b))}">${bars}${zero}${value}</div>`;
    }).join('')}</div>
    <div class="lg-chart-dates">${buckets.map((b,i)=>'<span>'+(!dense||i===0||i===buckets.length-1||i%7===0?esc(b.short):'')+'</span>').join('')}</div></div>
-   <p class="lg-chart-key">${stacked?(weekly?'Moyenne quotidienne de la semaine':'Total du jour · chaque pilier peut apporter jusqu’à 25 points sur 100'):titles[metric]+' · % de sa cible'}. Jour vide : aucune donnée. Hachures : provisoire.</p>
+   <p class="lg-chart-key">${stacked?(weekly?'Moyenne quotidienne de la semaine':'Total du jour · chaque pilier peut apporter jusqu’à 25 points sur 100'):titles[metric]+' · % de sa cible'}. Jour vide : aucune donnée. Hachures : période en cours, données provisoires. Périodes closes : couleur pleine, données partielles signalées dans le détail.</p>
    <details><summary>Valeurs du graphique</summary><ul>${buckets.map(b=>`<li><strong>${esc(b.label)} : ${scoreText(b)}</strong><br>${P.KEYS.map(k=>titles[k]+' '+pillarText(b,k)).join(' · ')}</li>`).join('')}</ul></details>`;
   }
   function ring(value,previous){
