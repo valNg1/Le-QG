@@ -3,7 +3,7 @@ titre: Nutrition — alcool et énergie des boissons
 type: us
 ---
 # US
-## Estimer et comptabiliser l'alcool et les portions liquides
+## LEG-0017 — Estimer et comptabiliser l'alcool et les portions liquides
 Priorité: haute
 
 En tant qu'utilisateur, je veux que les estimations de boissons tiennent compte de l'alcool et du volume afin que le bilan énergétique soit complet et que l'alcool ne rapporte aucun point.
