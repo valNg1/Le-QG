@@ -89,3 +89,76 @@ test('profil existant + repas estimé : le score n’apparaît qu’après la co
  uid='other';
  await assert.rejects(store.getReference());
 });
+
+test('vin 150 mL 13 % : alcool séparé, calories et fibres sans double comptage',()=>{
+ const A=require('../functions/openai-photo');
+ const wine=A.parsePhotoOutcome({quality:'estimable',portionGrams:null,volumeMl:150,abv:13,alcohol:15,protein:.1,carbs:3.5,fat:0,fiber:0});
+ assert.equal(wine.estimate.alcohol,15.4);
+ assert.equal(wine.estimate.volumeMl,150);
+ const row=N.parseMeal('2026-12-29','00000000-0000-0000-0000-000000000001',{type:'Boisson',...wine.estimate});
+ assert.equal(row.alcohol,15.4);
+ assert.equal(row.volumeMl,150);
+ const e=N.energySummary([row]);assert.equal(e.total,122);assert.equal(e.byNutrient.alcohol,108);assert.equal(e.partial,false);
+ assert.equal(N.energySummary([{protein:1,carbs:10,fat:0,fiber:5,alcohol:0}]).total,54);
+ assert.equal(N.chartModel(N.totals([row])).bars.length,4);
+});
+test('bière, spiritueux, cocktail, eau : volume distinct, alcool calculé, zéro explicite',()=>{
+ const A=require('../functions/openai-photo');
+ for(const [volumeMl,abv,alcohol,carbs,kcal] of [[330,5,13,12,139],[40,40,12.6,0,88],[150,12,14.2,12,147],[250,0,0,0,0]]){
+  const r=A.parsePhotoOutcome({quality:'estimable',portionGrams:null,volumeMl,abv,alcohol:null,protein:0,carbs,fat:0,fiber:0});
+  assert.equal(r.estimate.alcohol,alcohol);assert.equal(r.estimate.volumeMl,volumeMl);
+  assert.equal(N.energySummary([r.estimate]).total,kcal);
+ }
+ assert.equal(A.parsePhotoOutcome({quality:'estimable',portionGrams:null,volumeMl:100,abv:120,alcohol:1,protein:0,carbs:1,fat:0,fiber:0}),null);
+ assert.equal(N.energySummary([{type:'Boisson',protein:0,carbs:4,fat:0,fiber:0,alcohol:null,volumeMl:150}]).partial,true);
+});
+test('les champs de boisson traversent la simulation et les photos sans écraser un apport manuel',()=>{
+ const draft={protein:'',carbs:'',fat:'',fiber:'',alcohol:'',volumeMl:''};
+ const e={protein:0,carbs:4,fat:0,fiber:0,alcohol:15.4,volumeMl:150};
+ assert.deepEqual(N.textSuggestion(draft,e),e);
+ const revision='00000000-0000-0000-0000-000000000002',id='00000000-0000-0000-0000-000000000001';
+ const row=N.parseMeal('2026-12-29',id,{type:'Boisson',alcohol:12,hasPhoto:true,photoRevision:revision,analysis:{state:'queued',revision}});
+ const next=N.applyPhotoAnalysis(row,revision,{state:'ready',revision,estimate:e});
+ assert.equal(next.alcohol,12);assert.equal(next.volumeMl,150);assert.ok(next.analysis.keys.includes('volumeMl'));
+});
+test('excès énergétique : cap proportionnel sans bonus, sans double malus, historique inchangé',()=>{
+ const P=require('../piliers-logic');
+ const ref={mode:'custom',protein:100,carbs:200,fat:60,fiber:30};
+ const meals=[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.3],['Collation',.1]].map(([type,p])=>({type,protein:100*p,carbs:200*p,fat:60*p,fiber:30*p,alcohol:0}));
+ const wine={type:'Boisson',protein:0,carbs:0,fat:0,fiber:0,alcohol:20,volumeMl:200};
+ const all=[...meals,wine];const goal={min:1400,max:1800};
+ assert.equal(P.nutritionMealPlan(all,ref,{dailyExcess:true}).score,25);
+ const plan=P.nutritionMealPlan(all,ref,{dailyExcess:true,energyGoal:goal});
+ assert.equal(plan.score,23.2);assert.equal(plan.energyExcess.total,1940);
+ assert.equal(Math.round(plan.slots.reduce((a,s)=>a+s.points,0)*100)/100,plan.score);
+ assert.equal(P.nutritionMealPlan(meals,ref,{dailyExcess:true,energyGoal:goal}).score,25);
+ const partial=[...all,{type:'Boisson',protein:null,carbs:null,fat:null,fiber:null,alcohol:null}];
+ assert.equal(P.nutritionMealPlan(partial,ref,{dailyExcess:true,energyGoal:goal}).score,23.2);
+ const excess=[...all,{type:'Boisson',protein:100,carbs:0,fat:0,fiber:0,alcohol:0}];
+ const macro=P.nutritionMealPlan(excess,ref,{dailyExcess:true});
+ const combined=P.nutritionMealPlan(excess,ref,{dailyExcess:true,energyGoal:{max:2000}});
+ assert.equal(combined.score,Math.round(Math.min(macro.score,25*2000/2340)*100)/100);
+ assert.equal(P.nutritionMealPlan([{...wine,protein:0,carbs:0,fat:0,fiber:0}],ref,{dailyExcess:true,energyGoal:goal}).score,null);
+});
+
+test('le contrat des analyses texte et photo réclame volume, alcool et ABV, et conserve une portion liquide standard',async()=>{
+ const A=require('../functions/openai-photo');
+ const sample={quality:'standard_portion',portionGrams:null,volumeMl:150,abv:13,alcohol:15,protein:.1,carbs:3.5,fat:0,fiber:0};
+ let calls=0;
+ const fetch=async (url,options)=>{
+  calls++;const body=JSON.parse(options.body),schema=body.text.format.schema;
+  for(const field of ['volumeMl','abv','alcohol'])assert.ok(schema.required.includes(field));
+  assert.match(body.instructions,/excluding fiber|excluding alcohol and fibre/);
+  assert.match(body.instructions,/0.789/);
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(sample)}]}]});
+ };
+ const opts={key:'synthetic',model:'synthetic',fetch};
+ const text=await A.analyzeText('Vin rouge 150 mL 13 %',opts);
+ const photo=await A.analyzePhoto('data:image/jpeg;base64,/9j/2Q==',{...opts,description:'Vin rouge 150 mL 13 %'});
+ assert.equal(calls,2);assert.deepEqual(text,photo);
+ assert.deepEqual(text,{detail:'standard_portion',estimate:{protein:.1,carbs:3.5,fat:0,fiber:0,alcohol:15.4,volumeMl:150}});
+ const mixed=A.parsePhotoOutcome({...sample,volumeMl:200,abv:null,alcohol:12.6,carbs:25,protein:0});
+ assert.equal(mixed.estimate.alcohol,12.6);
+ const unknown=A.parsePhotoOutcome({...sample,abv:null,alcohol:null});
+ assert.equal(unknown.estimate.alcohol,null);
+});

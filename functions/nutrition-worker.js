@@ -1,6 +1,7 @@
 'use strict';
 
-const keys=['protein','carbs','fat','fiber'];
+const keys=['protein','carbs','fat','fiber','alcohol','volumeMl'];
+const max={protein:250,carbs:400,fat:250,fiber:100,alcohol:250,volumeMl:10000};
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const day=/^\d{4}-\d{2}-\d{2}$/;
 const enabled=c=>c?.enabled===true&&c.version===1&&c.provider==='openai';
@@ -12,12 +13,12 @@ function canClaim({job,meal,photo,consent,ownerCount,totalCount,revision}){
  if(job?.state!=='queued')return 'ignore';
  if(!enabled(consent)||!uuid.test(revision)||!day.test(job.date)||!uuid.test(job.id)||meal?.date!==job.date||meal.id!==job.id||
     !matches(meal,revision)||meal.analysis.state!=='queued'||photo?.revision!==revision||photo.date!==job.date||photo.id!==job.id||!jpeg(photo.jpeg)||
-    keys.every(k=>Number.isFinite(meal[k])))return 'cancelled';
+    keys.filter(k=>k!=='volumeMl').every(k=>Number.isFinite(meal[k])))return 'cancelled';
  return ownerCount>=6||totalCount>=30?'limited':'ok';
 }
 function patchEstimate(meal,revision,estimate){
  if(!matches(meal,revision))return null;
- const values=Object.fromEntries(keys.filter(k=>meal[k]==null&&Number.isFinite(estimate?.[k])).map(k=>[k,estimate[k]]));
+ const values=Object.fromEntries(keys.filter(k=>meal[k]==null&&Number.isFinite(estimate?.[k])&&estimate[k]>=0&&estimate[k]<=max[k]).map(k=>[k,estimate[k]]));
  const measured=Object.keys(values);
  return {...values,analysis:{state:measured.length?'ready':'uncertain',revision,keys:measured}};
 }

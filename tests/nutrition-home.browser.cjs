@@ -50,6 +50,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
   }
   if(body.mode==='text'){
    textCalls.push({body,authorization:request.headers().authorization});
+   if(body.description==='Vin rouge 150 mL 13 %')return route.fulfill({status:200,headers,json:{state:'ready',detail:'standard_portion',estimate:{protein:.1,carbs:3.5,fat:0,fiber:0,alcohol:15.4,volumeMl:150}}});
    if(body.description==='Simulation indisponible')return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
    if(textCalls.length===2)await textGate;
    if(textCalls.length===3)return route.fulfill({status:503,headers,json:{error:'analysis_unavailable'}});
@@ -714,9 +715,24 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).getByText(/Protéines 8 g/).waitFor();
  assert.equal(page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}) ? await page.locator('#pn-list .pn-meal').filter({hasText:'Simulation photo'}).count():0,1);
+ // LEG-0017 : l'alcool et le volume traversent l'estimation, la simulation et le journal.
+ const beforeWine=await ledger(),beforeWineEnergy=await page.locator('#pn-energy').innerText(),beforeWineScore=await page.locator('#lg-detail-score').innerText();
+ await simulateText('Vin rouge 150 mL 13 %');
+ await page.locator('#pn-sim-energy').getByText(/122 kcal/).waitFor();
+ assert.equal(await page.locator('#pn-alcohol').inputValue(),'15.4');
+ assert.equal(await page.locator('#pn-volumeMl').inputValue(),'150');
+ assert.equal(await ledger(),beforeWine);
+ assert.equal(await page.locator('#pn-energy').innerText(),beforeWineEnergy);
+ assert.equal(await page.locator('#lg-detail-score').innerText(),beforeWineScore);
+ await page.locator('#pn-type').selectOption('Boisson');
+ await page.getByRole('button',{name:'Valider et enregistrer le repas',exact:true}).click();
+ await page.locator('#pn-list .pn-meal').filter({hasText:'Vin rouge 150 mL 13 %'}).getByText(/Alcool 15,4 g.*Volume des boissons 150 mL/).waitFor();
+ await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.locator('#pn-list .pn-meal').filter({hasText:'Vin rouge 150 mL 13 %'}).getByText(/Alcool 15,4 g/).waitFor();
+ await page.locator('#pn-energy').getByText(/Alcool 108 kcal/).waitFor();
  // LEG-0016 : un cumul journalier à 110 % réduit le score Nutrition, même si chaque repas est dans sa tolérance.
  const beforeExcess=await page.evaluate(()=>{
-  const backup={meals:sessionStorage.getItem('uat-meals'),ref:sessionStorage.getItem('test-nutrition-reference'),journal:sessionStorage.getItem('uat-journal')};
+  const backup={meals:sessionStorage.getItem('uat-meals'),ref:sessionStorage.getItem('test-nutrition-reference'),journal:sessionStorage.getItem('uat-journal'),energy:sessionStorage.getItem('test-energy-zone')};
   const day=HealthLogic.lastDays(new Date(),1)[0],parts=[['Petit déjeuner',.25],['Déjeuner',.35],['Dîner',.30],['Collation',.10]];
   const meals=parts.map(([type,part],i)=>{const id='00000000-0000-0000-0000-'+String(i+500).padStart(12,'0');return ['performance-meal-'+day+'-'+id,{date:day,id,type,name:type,source:'label',protein:110*part,carbs:200*part,fat:100*part,fiber:40*part}];});
   sessionStorage.setItem('uat-meals',JSON.stringify(meals));
@@ -729,7 +745,15 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText(/Points par repas/).click();
  await page.getByText(/Protéines : 110 \/ 100 g/).waitFor();
  await page.locator('.lg-meal-breakdown').getByText(/seuil de score.*100 %/i).waitFor();
- await page.evaluate(backup=>{sessionStorage.removeItem('uat-excess-only');for(const [k,v] of Object.entries({'uat-meals':backup.meals,'test-nutrition-reference':backup.ref,'uat-journal':backup.journal})){if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v);}},beforeExcess);
+ // Caloric upper bound participates in the persisted current-day score, without stacking penalties.
+ await page.evaluate(()=>sessionStorage.setItem('test-energy-zone',JSON.stringify({objective:'stability',min:1800,max:2000})));
+ await page.reload();await nav.getByRole('button',{name:'Nutrition',exact:true}).click();
+ await page.locator('#lg-detail-score').getByText(/22,5.*25.*Déclaré/).waitFor();
+ await page.getByText(/Points par repas/).click();
+ await page.locator('[data-lg-energy-excess]').getByText(/Dépassement calorique/).waitFor();
+ await page.locator('[data-lg-energy-excess]').getByText(/2[\s\u00a0\u202f]?220 \/ 2[\s\u00a0\u202f]?000 kcal/).waitFor();
+
+ await page.evaluate(backup=>{sessionStorage.removeItem('uat-excess-only');for(const [k,v] of Object.entries({'uat-meals':backup.meals,'test-nutrition-reference':backup.ref,'uat-journal':backup.journal,'test-energy-zone':backup.energy})){if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v);}},beforeExcess);
  await page.reload();
  // Un ancien entraînement prévu n'est pas crédité en enregistrant seulement l'éveil.
  await page.evaluate(()=>{

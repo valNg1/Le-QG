@@ -65,7 +65,7 @@
  const valueOrNull=v=>known(v)?v:null;
  const relative=(total,target)=>target>0&&known(total)?total/target:null;
  const bandStatus=(r,key)=>r===null?'unknown':r<.8?'below':r>1.2&&key!=='fiber'?'above':'aligned';
- function nutritionMealPlan(meals=[],reference,{dailyExcess=false}={}){
+ function nutritionMealPlan(meals=[],reference,{dailyExcess=false,energyGoal=null}={}){
   const blocks=new Map(mealParts.map(([type])=>[type,[]]));
   for(const meal of meals)blocks.get(meal.type)?.push(meal);
   const slots=mealParts.map(([type,part])=>{
@@ -111,8 +111,26 @@
     }
    }
   }
+  // Same progressive ceiling as the macro excess rule, applied once to the
+  // pillar, not a separate deduction for alcohol. Only a configured upper bound
+  // and a known excess qualify. The historical snapshot is never recalculated.
+  let energyExcess;
+  const energy=N.energySummary(meals);
+  if(dailyExcess&&energyGoal?.max>0&&energy.total>energyGoal.max){
+   const earned=sum(slots.map(x=>x.points??0)),limit=25*energyGoal.max/energy.total;
+   const adjusted=Math.min(earned,limit);
+   energyExcess={total:energy.total,target:energyGoal.max,penalty:round(earned-adjusted)};
+   if(earned>0&&adjusted<earned){
+    let cumulative=0,displayed=0;
+    for(const slot of slots){
+     if(slot.points===null)continue;
+     cumulative+=slot.points*adjusted/earned;
+     const next=round(cumulative);slot.points=round(next-displayed);displayed=next;
+    }
+   }
+  }
   const scores=slots.map(x=>x.points).filter(known);
-  return {version:personal?2:1,logged:slots.filter(x=>x.values.some(v=>v.total!==null)).length,score:scores.length?round(sum(scores)):null,slots,trends,...(personal?{dailyExcesses}:{})};
+  return {version:personal?2:1,logged:slots.filter(x=>x.values.some(v=>v.total!==null)).length,score:scores.length?round(sum(scores)):null,slots,trends,...(personal?{dailyExcesses}:{}),...(energyExcess?{energyExcess}:{})};
  }
  function cockpitScore(input={}){
   const final=dayScore(input).pillars, plan=input.nutrition?.mealPlan, m=input.mobility||{};

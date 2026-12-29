@@ -4,7 +4,7 @@
  else root.NutritionLogic=factory(root.PerformanceLogic);
 })(typeof self!=='undefined'?self:this,function(P){
  'use strict';
- const FIELDS={protein:['Protéines','g',10000],carbs:['Glucides','g',10000],fat:['Lipides','g',10000],fiber:['Fibres','g',10000],water:['Eau bue','mL',100000]};
+ const FIELDS={protein:['Protéines','g',10000],carbs:['Glucides','g',10000],fat:['Lipides','g',10000],fiber:['Fibres','g',10000],water:['Eau bue','mL',100000],alcohol:['Alcool','g',1000],volumeMl:['Volume des boissons','mL',100000]};
  const TYPES=['Petit déjeuner','Déjeuner','Dîner','Collation','Boisson','Autre'];
  const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  const prefix=kind=>'performance-'+kind+'-';
@@ -20,8 +20,11 @@
  function defaultMealName(type){return type==='Collation'?'En-cas':type==='Autre'?'Repas':type;}
  function photoDetail(state,a,keys){
   if(state==='uncertain'&&['portion_needed','not_recognized'].includes(a.detail))return {detail:a.detail};
-  if(state==='ready'&&keys.length&&a.detail==='standard_portion'&&Number.isFinite(a.portionGrams)&&a.portionGrams>=1&&a.portionGrams<=2000)
-   return {detail:a.detail,portionGrams:Math.round(a.portionGrams*10)/10};
+  if(state==='ready'&&keys.length&&a.detail==='standard_portion'){
+   const volume=a.portionMl??a.estimate?.volumeMl;
+   if(Number.isFinite(a.portionGrams)&&a.portionGrams>=1&&a.portionGrams<=2000)return {detail:a.detail,portionGrams:Math.round(a.portionGrams*10)/10};
+   if(Number.isFinite(volume)&&volume>0&&volume<=10000)return {detail:a.detail,portionMl:Math.round(volume*10)/10};
+  }
   return {};
  }
  function parseMeal(date,id,input={}){
@@ -32,12 +35,12 @@
   const name=title||defaultMealName(type);
   const source=input.source||'unknown';if(!['label','estimate','unknown'].includes(source))throw Error('Source invalide.');
   const notes=input.notes??'';if(typeof notes!=='string'||notes.length>500)throw Error('Note trop longue.');
-  const clean={date,id,name,type,source,notes:notes.trim(),...Object.fromEntries(Object.entries(FIELDS).map(([k,[label,_,max]])=>[k,num(input[k],max,label)])),hasPhoto:input.hasPhoto===true};
+  const clean={date,id,name,type,source,notes:notes.trim(),...Object.fromEntries(Object.entries(FIELDS).filter(([k])=>!['alcohol','volumeMl'].includes(k)||Object.hasOwn(input,k)).map(([k,[label,_,max]])=>[k,num(input[k],max,label)])),hasPhoto:input.hasPhoto===true};
   if(clean.hasPhoto&&typeof input.photoRevision==='string'&&idPattern.test(input.photoRevision)){
    clean.photoRevision=input.photoRevision;
    const a=input.analysis;
    if(a?.revision===clean.photoRevision&&['queued','ready','failed','uncertain','limited','cancelled'].includes(a.state)){
-    const keys=CHART_KEYS.filter(k=>Array.isArray(a.keys)&&a.keys.includes(k)&&typeof clean[k]==='number');
+    const keys=ESTIMATE_KEYS.filter(k=>Array.isArray(a.keys)&&a.keys.includes(k)&&typeof clean[k]==='number');
     clean.analysis={revision:a.revision,state:a.state,keys,...photoDetail(a.state,a,keys)};
    }
   }
@@ -52,15 +55,18 @@
  }
 
  const CHART_KEYS=['protein','carbs','fat','fiber'];
- const kcalPerGram={protein:4,carbs:4,fat:9,fiber:2};
+ const ENERGY_KEYS=[...CHART_KEYS,'alcohol'];
+ const ESTIMATE_KEYS=[...ENERGY_KEYS,'volumeMl'];
+ const kcalPerGram={protein:4,carbs:4,fat:9,fiber:2,alcohol:7};
  const ENERGY_OBJECTIVES={stability:'Maintenir mon poids',loss:'Perdre du poids',gain:'Prendre du poids',performance:'Soutenir mon entraînement'};
  function energySummary(rows){
   const values=totals(rows);
-  const known=CHART_KEYS.filter(k=>values[k].total!==null);
-  const raw=Object.fromEntries(CHART_KEYS.map(k=>[k,values[k].total===null?null:values[k].total*kcalPerGram[k]]));
+  const energyKeys=rows.some(r=>Object.hasOwn(r,'alcohol')||r.type==='Boisson')?ENERGY_KEYS:CHART_KEYS;
+  const known=energyKeys.filter(k=>values[k].total!==null);
+  const raw=Object.fromEntries(energyKeys.map(k=>[k,values[k].total===null?null:values[k].total*kcalPerGram[k]]));
   return {total:known.length?Math.round(known.reduce((sum,k)=>sum+raw[k],0)):null,
-   byNutrient:Object.fromEntries(CHART_KEYS.map(k=>[k,raw[k]===null?null:Math.round(raw[k])])),
-   partial:rows.length>0&&CHART_KEYS.some(k=>values[k].count!==rows.length),meals:rows.length};
+   byNutrient:Object.fromEntries(energyKeys.map(k=>[k,raw[k]===null?null:Math.round(raw[k])])),
+   partial:rows.length>0&&(CHART_KEYS.some(k=>values[k].count!==rows.length)||rows.some(r=>(Object.hasOwn(r,'alcohol')||r.type==='Boisson'||r.volumeMl>0)&&!Number.isFinite(r.alcohol))),meals:rows.length};
  }
  function parseEnergyGoal(input={}){
   const objective=input.objective??'';
@@ -125,25 +131,25 @@
   const ticks=Array.from({length:Math.round(max/step)+1},(_,i)=>Math.round(i*step*100)/100);
   return {bars,unit:ref?'%':'g',target:ref?100:null,max,ticks};
  }
- const estimateMax={protein:250,carbs:400,fat:250,fiber:100};
+ const estimateMax={protein:250,carbs:400,fat:250,fiber:100,alcohol:250,volumeMl:10000};
  function textSuggestion(draft,estimate){
-  return Object.fromEntries(CHART_KEYS.filter(k=>{
+  return Object.fromEntries(ESTIMATE_KEYS.filter(k=>{
    const v=estimate?.[k];
-   return (draft[k]===null||draft[k]==='')&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k];
+   return (draft[k]==null||draft[k]==='')&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k];
   }).map(k=>[k,Math.round(estimate[k]*10)/10]));
  }
  function applyPhotoAnalysis(row,revision,result){
   if(!row?.hasPhoto||row.photoRevision!==revision||row.analysis?.state!=='queued'||row.analysis.revision!==revision||result?.revision!==revision)return null;
   if(!['ready','uncertain','failed','limited','cancelled'].includes(result.state))return null;
   const next={...row},keys=[];
-  if(result.state==='ready')for(const k of CHART_KEYS){
+  if(result.state==='ready')for(const k of ESTIMATE_KEYS){
    const v=result.estimate?.[k];
-   if(next[k]===null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
+   if(next[k]==null&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=estimateMax[k]){next[k]=Math.round(v*10)/10;keys.push(k);}
   }
   const state=result.state==='ready'&&!keys.length?'uncertain':result.state;
   next.analysis={revision,state,keys,...photoDetail(result.state,result,keys)};
   return next;
  }
  function parsePhoto(data){if(typeof data!=='string'||data.length>350000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data))throw Error('Photo JPEG invalide ou trop volumineuse.');return data;}
- return {FIELDS,TYPES,CHART_KEYS,parseReference,suggestReference,chartModel,textSuggestion,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
+ return {FIELDS,TYPES,CHART_KEYS,ENERGY_KEYS,ESTIMATE_KEYS,parseReference,suggestReference,chartModel,textSuggestion,prefix,mealId,photoId,parseId,parseMeal,readMeal,totals,parsePhoto,applyPhotoAnalysis,defaultMealName,energySummary,parseEnergyGoal,energyZone,ENERGY_OBJECTIVES};
 });

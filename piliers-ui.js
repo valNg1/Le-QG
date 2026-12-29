@@ -429,6 +429,7 @@
   return `<details class="lg-meal-breakdown"><summary>Points par repas · ${fmt(plan.score)} / 25</summary>
    <p>Jusqu’à 6,25 points par repas. Pleins points près du repère (±20 % ; fibres : minimum 80 %). Un apport inconnu reste non noté.</p>
    ${plan.version===2?'<p>Seuil de score journalier : 100 % du repère personnalisé pour protéines, glucides et lipides. Au-delà, les points associés diminuent progressivement, sans double pénalité. Les fibres n’ont pas de plafond de score.</p>':''}
+   ${plan.energyExcess?'<div data-lg-energy-excess><strong>Dépassement calorique</strong><p>'+grams(plan.energyExcess.total)+' / '+grams(plan.energyExcess.target)+' kcal · '+(plan.energyExcess.penalty>0?'−'+grams(plan.energyExcess.penalty)+' pt':'aucune pénalité supplémentaire')+'</p></div>':''}
    ${plan.dailyExcesses?.length?'<div data-lg-daily-excess><strong>Dépassements journaliers</strong><ul>'+plan.dailyExcesses.map(v=>'<li>'+esc(v.label)+' : '+grams(v.total)+' / '+grams(v.target)+' g · '+(v.penalty>0?'−'+grams(v.penalty)+' pt':'déjà pris en compte dans les points des repas')+'</li>').join('')+'</ul></div>':''}
    <ul>${plan.slots.map(slot=>`<li><strong>${esc(slot.type)} · ${fmt(slot.points)} / 6,25</strong> <small>(${Math.round(slot.part*100)} % des repères du jour)</small>
    ${slot.values.map(v=>`<span>${esc(v.label)} : ${grams(v.total)} / ${grams(v.target)} g</span>`).join('')}</li>`).join('')}</ul></details>`;
@@ -490,10 +491,10 @@
    if(!valid())return;
    const current=++request;
    try{
-    const [meals,reference]=await withReadTimeout(Promise.all([nutrition.list(date),nutrition.getReference()]));
+    const [meals,reference,energyGoal]=await withReadTimeout(Promise.all([nutrition.list(date),nutrition.getReference(),nutrition.getEnergyGoal()]));
     if(!valid()||current!==request)return;
-    const value={progress:P.nutritionProgress(N.totals(meals),reference),reference,mealPlan:P.nutritionMealPlan(meals,reference,{dailyExcess:true})};
-    const hasInput=meals.some(row=>N.CHART_KEYS.some(k=>typeof row[k]==='number'));
+    const value={progress:P.nutritionProgress(N.totals(meals),reference),reference,mealPlan:P.nutritionMealPlan(meals,reference,{dailyExcess:true,energyGoal})};
+    const hasInput=meals.some(row=>N.ENERGY_KEYS.some(k=>typeof row[k]==='number'));
     const previous=today().nutrition;
     const energy=N.energySummary(meals);
     const changedEnergy=energy.total!==nutritionEnergy.total||energy.partial!==nutritionEnergy.partial;
