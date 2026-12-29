@@ -3,7 +3,7 @@ titre: Actualités : retirer la clé de la page grâce à un relais serveur
 type: us
 ---
 # US
-## Servir les actualités par un relais sans exposer la clé
+## LEG-0018 — Servir les actualités par un relais sans exposer la clé
 Priorité: haute
 En tant que titulaire, je veux que les actualités passent par un serveur, afin que la clé du fournisseur ne soit plus lisible dans la page publique.
 Critères d'acceptation:
