@@ -109,7 +109,21 @@ function makeEndpoint({ready,now,authenticate,read,reserve,estimate,estimateText
  };
 }
 
-function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
+function production(config=process.env,fetcher=globalThis.fetch,now=Date.now,report=entry=>console.warn('nutrition_upstream_failure',JSON.stringify(entry))){
+ // Only allowlisted stage and HTTP status; never log credentials, bodies, identifiers, or user content.
+ const rawFetch=fetcher;
+ fetcher=async(url,options)=>{
+  const host=new URL(url).hostname;
+  const stage=host==='api.openai.com'?'openai':host==='identitytoolkit.googleapis.com'?'authentication':host==='firestore.googleapis.com'?'firestore':host.endsWith('.upstash.io')?'quota':'unknown';
+  try{
+   const response=await rawFetch(url,options);
+   if(!response.ok)report({stage,status:response.status});
+   return response;
+  }catch(error){
+   report({stage,status:'transport_error'});
+   throw error;
+  }
+ };
  const authorize=()=>typeof config.NUTRITION_FIREBASE_WEB_API_KEY==='string'&&config.NUTRITION_FIREBASE_WEB_API_KEY.length>0;
  const headers={Accept:'application/json','Content-Type':'application/json'};
  const redisToken=()=>config.UPSTASH_REDIS_REST_TOKEN||config.KV_REST_API_TOKEN;
@@ -153,8 +167,16 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now){
    if(!r.ok)throw Error();
    return (await r.json()).result;
   },
-  estimateText:description=>analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher}),
-  estimate:(jpeg,description)=>analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,description}),
+  estimateText:async description=>{
+   const result=await analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher});
+   if(!result)report({stage:'openai',status:'invalid_response'});
+   return result;
+  },
+  estimate:async(jpeg,description)=>{
+   const result=await analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,description});
+   if(!result)report({stage:'openai',status:'invalid_response'});
+   return result;
+  },
  });
 }
 module.exports=production();
