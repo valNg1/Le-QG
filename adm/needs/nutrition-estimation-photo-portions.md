@@ -23,3 +23,5 @@ Critères d'acceptation:
 - Preuve : HTTP 503 (amont OpenAI 401) à 14 h 19, puis HTTP 200 à 14 h 47 après redéploiement, sans nouvel échec amont ; 214 tests automatisés réussis ; le PO confirme le rétablissement.
 - Reste à prouver : une seule analyse a été observée après correction. Les journaux ne distinguent pas photo et texte ; l’autre parcours et le calcul de l’alcool (LEG-0017) restent à recetter.
 - Prévention : avant toute révocation, identifier le service utilisateur de chaque clé, la remplacer et tester, puis seulement révoquer. Donner à chaque clé un nom propre au service.
+
+**Recette PO du 30 décembre 2026 :** LEG-0008, LEG-0009 et LEG-0017 validées par le PO après rétablissement du service.
