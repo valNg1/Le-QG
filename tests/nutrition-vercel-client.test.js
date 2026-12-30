@@ -167,3 +167,27 @@ test('photo preview is authenticated, consent-gated, quota-limited and independe
  enabled=true;quota=0;await endpoint(req,res);assert.equal(res.code,429);assert.equal(calls.length,3);
  quota=-1;await endpoint(req,res);assert.equal(res.code,409);assert.equal(calls.length,4);
 });
+
+test('panne amont : journal technique sans jeton, texte, photo ni corps de réponse',async()=>{
+ const {production}=require('../api/nutrition-analyze');
+ const diagnostics=[];
+ let failure='openai';
+ const fetch=async(url)=>{
+  const host=new URL(url).hostname;
+  if(host==='identitytoolkit.googleapis.com')return Response.json({users:[{localId:'private-id'}]});
+  if(host==='test.upstash.io')return failure==='quota'?new Response('private-token',{status:401}):Response.json({result:1});
+  if(host==='api.openai.com')return new Response('private-provider-body',{status:401});
+  assert.fail('Unexpected service');
+ };
+ const endpoint=production({NUTRITION_LIVE_ENABLED:'1',NUTRITION_FIREBASE_WEB_API_KEY:'synthetic',OPENAI_API_KEY:'synthetic',NUTRITION_OPENAI_MODEL:'synthetic',KV_REST_API_URL:'https://test.upstash.io',KV_REST_API_TOKEN:'synthetic'},fetch,Date.now,entry=>diagnostics.push(entry));
+ const req={method:'POST',headers:{origin:'https://legeneral.org','content-type':'application/json',authorization:'Bearer private-token'},body:{mode:'text',requestId:revision,description:'private-meal',share:true}};
+ const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+ await endpoint(req,res);
+ assert.equal(res.code,503);
+ assert.deepEqual(res.body,{error:'analysis_unavailable'});
+ assert.deepEqual(diagnostics,[{stage:'openai',status:401}]);
+ diagnostics.length=0;failure='quota';
+ await endpoint(req,res);
+ assert.equal(res.code,503);
+ assert.deepEqual(diagnostics,[{stage:'quota',status:401}]);
+});
