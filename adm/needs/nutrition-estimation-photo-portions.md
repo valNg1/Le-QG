@@ -12,3 +12,5 @@ Critères d'acceptation:
 - L'estimation reste modifiable et la masse supposée est affichée ; si la portion ne peut réellement pas être estimée, conserver le repas et demander une précision.
 - Aucune estimation existante ou saisie manuelle n'est écrasée ; pas de doublon ; quotas et consentement inchangés.
 - Les estimations sans photo restent fonctionnelles.
+
+**Anomalie du 30 décembre 2026 :** en production (3.4.39, API 3.4.38), les analyses photo et texte renvoient HTTP 503 lors de tests contrôlés. L’API accepte les requêtes authentifiées et la variable de configuration existe ; sa validité et le service amont en défaut restent à confirmer. Aucun résultat privé ni identifiant n’est conservé. Diagnostic de l’amont à compléter avant correction.
