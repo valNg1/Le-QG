@@ -46,3 +46,24 @@ test('Sleep overlays explicit REM labels inside its broader deep/light activity 
  const r=S.parseNight(record(['DEEP_START-'+ms(0),'REM_START-'+ms(60),'REM_END-'+ms(120),'DEEP_END-'+ms(180)]),'2026-11-15',now);
  assert.deepEqual(r.timeline,[{stage:'deep',startOffsetSeconds:0,endOffsetSeconds:3600},{stage:'rem',startOffsetSeconds:3600,endOffsetSeconds:7200},{stage:'deep',startOffsetSeconds:7200,endOffsetSeconds:10800}]);
 });
+
+test('ZIP Sleep : accepte les variantes de chemin et de casse du nom canonique',async()=>{
+ const {zip}=require('./sleep-file-fixture.cjs');
+ for(const name of ['sleep-data\\sleep-export.csv','Documents/SLEEP-EXPORT.CSV','Documents/sleep-export.csv ']){
+  const r=await S.readFile(new Blob([zip(name,record(labels))]),'2026-11-15',now);
+  assert.equal(r.night,450);
+ }
+ await assert.rejects(S.readFile(new Blob([zip('sleep-backup.csv',record(labels))]),'2026-11-15',now),/sleep-export.csv/);
+});
+
+test('ZIP à plusieurs fichiers : seul le CSV Sleep unique est lu, même si son nom a été modifié',async()=>{
+ const {zipEntries}=require('./sleep-file-fixture.cjs');
+ const entries=[['notes.txt','private ignored'],['audio.mp3','not sleep'],['backup/Sleep-export (1).csv',record(labels)],['metadata.json','{}']];
+ const r=await S.readFile(new Blob([zipEntries(entries)]),'2026-11-15',now);
+ assert.equal(r.night,450);
+ await assert.rejects(S.readFile(new Blob([zipEntries([...entries,['other.csv',record(labels)]])]),'2026-11-15',now),/plusieurs fichiers CSV/);
+ const preferred=await S.readFile(new Blob([zipEntries([...entries,['sleep-export.csv',record(labels)]])]),'2026-11-15',now);
+ assert.equal(preferred.night,450);
+ await assert.rejects(S.readFile(new Blob([zipEntries([['sleep-export.csv',record(labels)],['folder/SLEEP-EXPORT.CSV',record(labels)]])]),'2026-11-15',now),/ZIP/);
+ await assert.rejects(S.readFile(new Blob([zipEntries([['sleep-export (1).csv','foo,bar\n1,2']])]),'2026-11-15',now),/format/i);
+});
