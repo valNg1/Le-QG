@@ -179,3 +179,12 @@ test('une réponse IA inexploitable est diagnostiquée sans enregistrer son cont
  assert.equal(result,null);
  assert.deepEqual(reasons,['invalid_estimate']);
 });
+
+test('un repas composé reçoit une seule relance si la réponse structurée est invalide',async()=>{
+ const A=require('../functions/openai-photo');let calls=0;
+ const first={quality:'standard_portion',portionGrams:1,protein:15,carbs:45,fat:10,fiber:5,alcohol:0,volumeMl:200,abv:0};
+ const second={...first,portionGrams:350};
+ const fetch=async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(++calls===1?first:second)}]}]});
+ assert.deepEqual(await A.analyzeText('Un bol de céréales, un fruit et du thé',{key:'synthetic',model:'synthetic',fetch}),{detail:'standard_portion',portionGrams:350,estimate:{protein:15,carbs:45,fat:10,fiber:5,alcohol:0,volumeMl:200}});
+ assert.equal(calls,2);
+});
