@@ -162,3 +162,20 @@ test('le contrat des analyses texte et photo réclame volume, alcool et ABV, et 
  const unknown=A.parsePhotoOutcome({...sample,abv:null,alcohol:null});
  assert.equal(unknown.estimate.alcohol,null);
 });
+
+test('un aliment solide ne perd pas ses apports si le modèle renvoie alcool ou degré à zéro sans boisson',()=>{
+ const A=require('../functions/openai-photo');
+ const food={quality:'standard_portion',portionGrams:120,protein:1.3,carbs:24,fat:0.3,fiber:3,alcohol:0,volumeMl:null,abv:0};
+ assert.deepEqual(A.parsePhotoOutcome(food),{detail:'standard_portion',portionGrams:120,estimate:{protein:1.3,carbs:24,fat:0.3,fiber:3,alcohol:0,volumeMl:null}});
+ assert.deepEqual(A.parsePhotoOutcome({...food,volumeMl:0}),A.parsePhotoOutcome(food));
+ assert.equal(A.parsePhotoOutcome({...food,abv:13}),null,'ne pas déduire une dose alcoolique sans volume');
+ assert.equal(A.parsePhotoOutcome({...food,volumeMl:0,alcohol:5}),null,'contradiction : alcool positif et volume zéro');
+});
+
+test('une réponse IA inexploitable est diagnostiquée sans enregistrer son contenu',async()=>{
+ const A=require('../functions/openai-photo');const reasons=[];
+ const modelResponse={status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'{"private":"not a nutrition estimate"}'}]}]};
+ const result=await A.analyzeText('Repas fictif',{key:'synthetic',model:'synthetic',fetch:async()=>Response.json(modelResponse),report:reason=>reasons.push(reason)});
+ assert.equal(result,null);
+ assert.deepEqual(reasons,['invalid_estimate']);
+});
