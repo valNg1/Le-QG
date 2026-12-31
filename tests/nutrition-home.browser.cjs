@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const http=require('node:http');
 const {chromium,devices}=require('playwright');
-const {zip}=require('./sleep-file-fixture.cjs');
+const {zipEntries}=require('./sleep-file-fixture.cjs');
 
 test('the real home markup replaces transport, but keeps air quality',()=>{
  const html=fs.readFileSync('index.html','utf8');
@@ -819,7 +819,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('uat-sleep-files')),null);
  await page.locator('[data-lg-sleep-file-cancel]').click();
- await file.setInputFiles({name:'sleep-export.zip',mimeType:'application/zip',buffer:zip('sleep-export.csv',csv)});
+ await file.setInputFiles({name:'sleep-export.zip',mimeType:'application/zip',buffer:zipEntries([['notes.txt','ignored'],['metadata.json','{}'],['recording.mp3','ignored'],['Documents\\SLEEP-EXPORT.CSV',csv]])});
  await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Confirmer l’import',exact:true}).click();
  await page.locator('.sleep-source-badge').getByText('Sleep as Android · Fichier',{exact:true}).waitFor();

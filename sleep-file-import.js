@@ -86,14 +86,22 @@
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=p=>d.getUint16(p,true),u32=p=>d.getUint32(p,true);let e=-1;
   for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65557);p--)if(u32(p)===0x06054b50&&p+22+u16(p+20)===bytes.length){e=p;break;}
   if(e<0||u16(e+4)||u16(e+6)||u16(e+8)!==u16(e+10))throw fail();const count=u16(e+10),central=u32(e+16),size=u32(e+12);if(count>1000||central+size>e)throw fail();
-  let hit=null,p=central;
+  let hit=null,alternate=null,csvCount=0,p=central;
   for(let i=0;i<count;i++){if(p+46>central+size||u32(p)!==0x02014b50)throw fail();const nameLen=u16(p+28),extra=u16(p+30),comment=u16(p+32),next=p+46+nameLen+extra+comment;if(next>central+size)throw fail();
    const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+nameLen));
-   if(name.split('/').at(-1)==='sleep-export.csv'){
-    if(hit||u16(p+8)&1)throw fail();hit={method:u16(p+10),crc:u32(p+16),compressed:u32(p+20),uncompressed:u32(p+24),offset:u32(p+42)};
+   // Android and ZIP creators can normalize case, path separators and copy suffixes.
+   const basename=name.split(/[\\/]/).at(-1).trim().toLowerCase();
+   if(basename.endsWith('.csv')){
+    csvCount++;
+    const entry={method:u16(p+10),crc:u32(p+16),compressed:u32(p+20),uncompressed:u32(p+24),offset:u32(p+42),encrypted:Boolean(u16(p+8)&1)};
+    if(basename==='sleep-export.csv'){if(hit)throw fail();hit=entry;}
+    else if(/^sleep-export(?: +\(\d+\)|[-_ ]\d{4}[-_]\d{2}[-_]\d{2})\.csv$/.test(basename))alternate=entry;
    }p=next;
   }
+  if(!hit&&alternate&&csvCount>1)throw Error('Le ZIP contient plusieurs fichiers CSV ; impossible de choisir une sauvegarde Sleep sans ambiguïté.');
+  if(!hit&&alternate&&csvCount===1)hit=alternate;
   if(!hit)throw Error('Le ZIP ne contient pas sleep-export.csv.');
+  if(hit.encrypted)throw fail();
   if(hit.uncompressed>MAX_CSV||hit.compressed>MAX_ZIP||hit.offset+30>central||u32(hit.offset)!==0x04034b50)throw fail();
   const start=hit.offset+30+u16(hit.offset+26)+u16(hit.offset+28);if(start+hit.compressed>central)throw fail();
   const packed=bytes.subarray(start,start+hit.compressed);let out;
