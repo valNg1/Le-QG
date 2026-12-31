@@ -168,12 +168,12 @@ function production(config=process.env,fetcher=globalThis.fetch,now=Date.now,rep
    return (await r.json()).result;
   },
   estimateText:async description=>{
-   const result=await analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher});
+   const result=await analyzeText(description,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,report:reason=>report({stage:'openai',status:reason})});
    if(!result)report({stage:'openai',status:'invalid_response'});
    return result;
   },
   estimate:async(jpeg,description)=>{
-   const result=await analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,description});
+   const result=await analyzePhoto(jpeg,{key:config.OPENAI_API_KEY,model:config.NUTRITION_OPENAI_MODEL,fetch:fetcher,description,report:reason=>report({stage:'openai',status:reason})});
    if(!result)report({stage:'openai',status:'invalid_response'});
    return result;
   },
