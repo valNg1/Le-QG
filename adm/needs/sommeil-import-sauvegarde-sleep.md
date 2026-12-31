@@ -13,3 +13,5 @@ Critères d'acceptation:
 - Conserver les imports et déclarations existants, permettre la suppression de cet import séparément ; le barème reste inchangé et une saisie manuelle reste prioritaire.
 - Signaler clairement fichier incomplet, invalide ou non actualisé ; ne jamais imputer une autre nuit à la date courante.
 - Tests unitaires et mobiles sur données synthétiques ; accès au dossier de sauvegarde sur Android réel à confirmer.
+
+**Anomalie du 31 décembre 2026 :** message « Le ZIP ne contient pas sleep-export.csv » alors que l’aperçu Android du contenu de l’archive affiche ce nom. Le lecteur local recherche strictement le nom dans le répertoire central ZIP. Examiner les métadonnées de l’archive (noms d’entrées, encodage, séparateurs) sans lire ni publier les données de sommeil. Contournement ponctuel : sélectionner le CSV extrait directement, sans modifier la configuration Sleep. Cause exacte et recette encore à confirmer.
