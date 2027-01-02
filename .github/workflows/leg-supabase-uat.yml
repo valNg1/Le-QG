@@ -1,0 +1,43 @@
+name: LEG-0020 — Supabase UAT isolée
+on:
+  push:
+    branches:
+      - feature/leg-0020-supabase-sprint1
+    paths:
+      - 'supabase/**'
+      - 'supabase-uat/**'
+      - 'tests/supabase-uat/**'
+      - '.github/workflows/leg-supabase-uat.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-supabase:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned test libraries and CLI
+        run: |
+          npm ci --prefix tests/supabase-uat --ignore-scripts --no-audit --no-fund
+          npm exec --yes --package=supabase@3.8.0 -- supabase --version
+      - name: Baseline and local isolated SQL tests
+        run: |
+          npm test
+          npm test --prefix tests/supabase-uat
+      - name: Start clean local stack (no remote link, no production secrets)
+        run: |
+          umask 077
+          npm exec --yes --package=supabase@3.8.0 -- supabase start --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor --output-format json > "$RUNNER_TEMP/leg-uat-start.json"
+          npm exec --yes --package=supabase@3.8.0 -- supabase status -o env --override-name api.url=LEG_UAT_API_URL --override-name mailpit.url=LEG_UAT_MAIL_URL --override-name auth.publishable_key=LEG_UAT_PUBLIC_KEY > "$RUNNER_TEMP/leg-uat.env"
+      - name: Actual authentication, Mailpit and RLS (synthetic accounts only)
+        run: python3 tests/supabase-uat/run-real-stack.py "$RUNNER_TEMP/leg-uat.env"
+      - name: Stop and remove the disposable local stack
+        if: always()
+        run: |
+          npm exec --yes --package=supabase@3.8.0 -- supabase stop --no-backup >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/leg-uat-start.json" "$RUNNER_TEMP/leg-uat.env"
