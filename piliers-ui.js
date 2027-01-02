@@ -55,7 +55,7 @@
   let timer;
   return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Lecture trop longue')),9000);})]).finally(()=>clearTimeout(timer));
  }
- function mount(el,{db,uid,getUid,documentId,now=()=>new Date()}){
+ function mount(el,{db,uid,getUid,documentId,now=()=>new Date(),mobileNative=null}){
   const valid=()=>!closed&&uid===getUid();
   const clock=now(), date=H.dateKey(clock), days=H.lastDays(clock,56), first=days[0], activationDays=monday(date);
   let fileImports={},unwatchFile=null,fileCandidate=null,fileBusy=false,fileMessage='',fileUnavailable=false;
@@ -83,7 +83,7 @@
    };
    try{return await Promise.race([request(),deadline]);}finally{clearTimeout(timeout);}
   }:undefined;
-  const nutritionEnabled=el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
+  const nutritionEnabled=!mobileNative&&el.dataset.nutritionAnalysis==='on'&&!!requestNutrition;
   const nutrition=U.createStore(db,documentId,uid,getUid,{analysisEnabled:nutritionEnabled,analyzePhoto:requestNutrition,
    previewPhoto:nutritionEnabled?((jpeg,description)=>requestNutrition({mode:'photo_preview',jpeg,share:true,requestId:crypto.randomUUID(),...(description?{description}:{})})):undefined,
    estimateText:nutritionEnabled?(description=>requestNutrition({mode:'text',description,share:true,requestId:crypto.randomUUID()})):undefined,
@@ -203,9 +203,9 @@
    }
    if(corosConnected)await syncCoros(false);
   }
-  const wakeCoros=()=>{void resumeCoros();};
+  const wakeCoros=()=>{if(!mobileNative)void resumeCoros();};
   async function prepareCoros(){
-   if(corosPrepared||!valid())return;corosPrepared=true;watchCoros();
+   if(mobileNative||corosPrepared||!valid())return;corosPrepared=true;watchCoros();
    const url=new URL(location.href),state=url.searchParams.get('state'),oauth=/^lgc_[A-Za-z0-9_-]{43}$/.test(state||'');
    try{
     if(oauth){
@@ -279,7 +279,15 @@
     fileImports=next;fileUnavailable=false;updateSleepView();
    },()=>{if(valid()){fileUnavailable=true;updateSleepView();}});}catch(_){fileUnavailable=true;}
   }
+  function nativeSleepControls(){
+   const state=mobileNative?.state?.()||{status:'disabled',enabled:false};
+   const labels={disabled:'Lecture désactivée.',permission_required:'Autorisation de lecture non accordée.',unavailable:'Santé Connect indisponible sur cet appareil.',ready:'Lecture autorisée.',reading:'Lecture de la nuit…',imported:'Nuit de ce matin affichée.',no_night:'Aucune nuit terminée trouvée dans Santé Connect.',no_today:'Aucune nuit pour aujourd’hui dans Santé Connect.',error:'Lecture impossible. Réessaie depuis Le Général.'};
+   return '<section><h3>Santé Connect intégrée</h3><p>Le Général lit le sommeil directement, après ton accord, au premier plan. En recette, les mesures réelles sont affichées temporairement, sans envoi ni sauvegarde.</p><div class="lg-sleep-actions">'+
+    (state.enabled?'<button type="button" data-lg-native-sync'+(state.status==='reading'?' disabled':'')+'>Actualiser ma nuit</button><button type="button" data-lg-native-disable>Arrêter la lecture</button>':'<button type="button" data-lg-native-enable>Autoriser la lecture du sommeil</button>')+'</div><p role="status">'+esc(labels[state.status]||labels.error)+'</p></section>';
+  }
+  function updateNativeControls(){const node=el.querySelector('[data-lg-native-controls]');if(valid()&&node)node.innerHTML=nativeSleepControls();}
   function sourceControls(){
+   if(mobileNative)return '<details class="sleep-sources" data-lg-sources'+(sourcesOpen?' open':'')+'><summary>Sources connectées</summary><p>Recette Android : Santé Connect intégrée. Les autres sources seront reconnectées à la recette distante.</p><div data-lg-sleep-import-actions>'+importActions()+'</div></details>';
    const android=/Android/i.test(navigator.userAgent);
    return '<details class="sleep-sources" data-lg-sources'+(sourcesOpen?' open':'')+'><summary>Sources connectées</summary>'+
    (selected===date?'<section><h3>Santé Connect sur Android</h3><p>Sleep as Android et autres applications compatibles. Active la synchronisation automatique dans le compagnon Android ; autorise la lecture du sommeil en arrière-plan. Google Sleep estime les horaires sans montre, sans phases.</p><div class="lg-sleep-actions">'+
@@ -470,7 +478,7 @@
     tab==='mobility'?`${awakeningAnswer(m)}<label>Entraînement<select name="plan">${planOptions.map(([k,t])=>`<option value="${k}"${k===(m.done===true?m.plan:'')?' selected':''}>${t}</option>`).join('')}</select></label><p>Sélectionne ton entraînement réalisé, puis enregistre.</p>${P.SESSION_TYPES.includes(m.plan)&&m.done!==true?`<p>Ancien entraînement prévu : ${esc(planOptions.find(([k])=>k===m.plan)?.[1])} · ${m.done===false?'non réalisé':'non confirmé'}.</p>`:''}<p>Éveil du corps réalisé : 12,5 points. Entraînement réalisé : 12,5 points supplémentaires. Un jour de récupération, tu peux choisir Assouplissement / Yoga.</p><p>Cette semaine : ${planOptions.slice(1).map(([k,t])=>t+' '+days.filter(d=>d>=activationDays&&rows[d]?.mobility?.plan===k&&rows[d].mobility.done===true).length).join(' · ')}.</p>`:
     tab==='mental'?`${answer(a.mental?.social,'Social · appel, message ou rencontre','social')}${answer(a.mental?.emotion,'Émotionnel · rire, moment agréable ou émotion notée','emotion')}${answer(a.mental?.cognitive,'Cognitif · lecture ou projet','cognitive')}${scoredRow(selected).mental?.version===2?answer(a.mental?.meditation,'Méditation','meditation')+'<p>6,25 points par activité réalisée, jusqu’à 25 points.</p>':''}<p>On coche une action, on ne note pas son humeur.</p>`:'';
    return `<section class="lg-detail ${tab}"><h2>${titles[tab]}</h2><div class="lg-date-row"><label>Journée<input type="date" id="lg-date-select" min="${first}" max="${date}" value="${selected}"></label>${past?'<button type="button" data-lg-today>Aujourd’hui</button>':''}</div>
-    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?'<div data-lg-file-controls>'+fileControls()+'</div><div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?(tab==='sleep'?'<p>La saisie manuelle se fait aujourd’hui. L’import de sauvegarde est possible pour la date affichée.</p>':'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>'):''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
+    <p id="lg-detail-score">${detailScore}</p><p class="lg-entry-progress" data-lg-entry-progress>${esc(progress)}</p>${tab==='sleep'?(mobileNative?(selected===date?'<div data-lg-native-controls>'+nativeSleepControls()+'</div>':''):'<div data-lg-file-controls>'+fileControls()+'</div>')+'<div data-lg-sleep-source tabindex="-1">'+sleepSource()+'</div>':''}${past?(tab==='sleep'?(mobileNative?'<p>Historique en lecture seule.</p>':'<p>La saisie manuelle se fait aujourd’hui. L’import de sauvegarde est possible pour la date affichée.</p>'):'<p>Historique en lecture seule. La saisie se fait sur aujourd’hui.</p>'):''}${tab==='nutrition'?`<div data-lg-meal-points>${!loading&&!failed?mealBreakdown(a.nutrition?.mealPlan):''}</div><div id="home-nutrition-root"></div>`:`<form><fieldset${loading||saving||failed||past?' disabled':''}>${form}<button class="lg-action" type="submit">Enregistrer</button></fieldset></form>`}${tab==='sleep'?sourceControls():''}</section>`;
   }
   function render(focus){
    if(!valid())return;
@@ -562,7 +570,10 @@
   const click=e=>{
    const t=e.target.closest('button');
    if(!t||!valid())return;
-   if(t.hasAttribute('data-lg-sleep-file-choose')){el.querySelector('[data-lg-sleep-file]')?.click();return;}
+   if(mobileNative&&t.hasAttribute('data-lg-native-enable')){void mobileNative.enable();return;}
+    if(mobileNative&&t.hasAttribute('data-lg-native-sync')){void mobileNative.sync();return;}
+    if(mobileNative&&t.hasAttribute('data-lg-native-disable')){mobileNative.disable();return;}
+    if(t.hasAttribute('data-lg-sleep-file-choose')){el.querySelector('[data-lg-sleep-file]')?.click();return;}
    if(t.hasAttribute('data-lg-sleep-file-save')){void saveSleepFile();return;}
    if(t.hasAttribute('data-lg-sleep-file-cancel')){fileCandidate=null;fileMessage='';updateFileControls();return;}
    if(t.hasAttribute('data-lg-sleep-period')){qualityPeriod=Number(t.dataset.lgSleepPeriod)===30?30:7;updateSleepView();el.querySelector('[data-lg-sleep-period="'+qualityPeriod+'"]')?.focus();return;}
@@ -616,7 +627,7 @@
   window.addEventListener('focus',queueNutritionRefresh);
   document.addEventListener('visibilitychange',wakeCoros);window.addEventListener('pageshow',wakeCoros);corosTimer=setInterval(wakeCoros,60000);
   load();
-  return {date,canLeave,busy,hasDraft,close(){closed=true;clearTimeout(syncTimer);clearInterval(corosTimer);document.removeEventListener('visibilitychange',wakeCoros);window.removeEventListener('pageshow',wakeCoros);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();unwatchFile?.();fileCandidate=null;view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
+  return {date,canLeave,busy,hasDraft,refreshNative:updateNativeControls,close(){closed=true;clearTimeout(syncTimer);clearInterval(corosTimer);document.removeEventListener('visibilitychange',wakeCoros);window.removeEventListener('pageshow',wakeCoros);unwatch?.();unwatchSleep?.();unwatchCoros?.();unwatchApple?.();unwatchFile?.();fileCandidate=null;view?.close();document.removeEventListener('visibilitychange',queueNutritionRefresh);window.removeEventListener('pageshow',queueNutritionRefresh);window.removeEventListener('focus',queueNutritionRefresh);el.removeEventListener('click',click);el.removeEventListener('input',changed);el.removeEventListener('change',inputDay);el.removeEventListener('submit',submit);el.replaceChildren();}};
  }
  root.PiliersUI={mount};
 })(window,window.PiliersLogic,window.NutritionLogic,window.NutritionUI,window.HealthLogic,window.CorosLogic,window.SleepDashboard,window.SleepFileImport);
