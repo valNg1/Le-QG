@@ -15,3 +15,5 @@ Critères d'acceptation:
 - Tests unitaires et mobiles sur données synthétiques ; accès au dossier de sauvegarde sur Android réel à confirmer.
 
 **Anomalie du 31 décembre 2026 :** message « Le ZIP ne contient pas sleep-export.csv » alors que l’aperçu Android du contenu de l’archive affiche ce nom. Le lecteur local recherche strictement le nom dans le répertoire central ZIP. Examiner les métadonnées de l’archive (noms d’entrées, encodage, séparateurs) sans lire ni publier les données de sommeil. Contournement ponctuel : sélectionner le CSV extrait directement, sans modifier la configuration Sleep. Cause exacte et recette encore à confirmer.
+
+**Réapparition du défaut le 2 janvier 2027 :** l'import signale que le ZIP ne contient pas l'export Sleep malgré la livraison 3.4.40. Le test synthétique de passage du 31 décembre au 1er janvier fonctionne sur le lecteur déployé ; l'archive réelle n'a pas été examinée. L'étape suivante est d'identifier les noms et métadonnées des entrées réellement sélectionnées, sans consulter les données de sommeil ni les publier. Ne pas élargir le lecteur à des CSV arbitraires sans reproduction du défaut.
