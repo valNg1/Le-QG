@@ -69,7 +69,7 @@ async function run(){
  assert.deepEqual((await dataA.doc('piliers-v1-2027-01-02').get()).data(),{sleep:{night:420},mental:{social:true}});
  const batch=layerA.batch();batch.set(dataA.doc('piliers-v1-settings'),{target:420});batch.set(dataA.doc('piliers-v1-2027-01-03'),{n:1});await batch.commit();
  assert.deepEqual((await dataA.orderBy('id').startAt('piliers-v1-2027').endAt('piliers-v1-2027\uf8ff').get()).docs.map(d=>d.id),['piliers-v1-2027-01-02','piliers-v1-2027-01-03']);
- assert.equal((await dataB.doc('piliers-v1-2027-01-02').get()).exists,false);
+ assert.deepEqual((await dataB.doc('piliers-v1-2027-01-02').get()).data(),{synthetic:'B'},'B keeps its own document, never A content');assert.equal((await dataB.doc('piliers-v1-settings').get()).exists,false);
  const failing=layerA.batch();failing.set(dataA.doc('will-not-exist'),{n:1});failing.set(dataA.doc('too-big'),{t:'x'.repeat(270000)});
  await assert.rejects(failing.commit());assert.equal((await dataA.doc('will-not-exist').get()).exists,false);
  await Promise.all(Array.from({length:20},(_,i)=>dataA.doc('concurrent').set({['f'+i]:{n:i}},{merge:true})));
