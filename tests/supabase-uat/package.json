@@ -1,0 +1,1 @@
+{"name":"le-general-supabase-uat","private":true,"version":"0.1.0","scripts":{"test":"node --test *.test.cjs"},"devDependencies":{"@electric-sql/pglite":"0.6.4","@supabase/supabase-js":"2.121.0"}}
