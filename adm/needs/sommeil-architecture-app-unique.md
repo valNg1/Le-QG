@@ -16,7 +16,7 @@ Android et iOS : cible à confirmer. Sources connectables directement par API av
 Étude préalable : Le Général mobile intégrant Health Connect sur Android et HealthKit sur iOS (autorisations de lecture limitées) ou connexions directes aux services de mesure compatibles, en conservant le produit web et son compte. Les accès natifs ne sont pas directement disponibles depuis une simple page web. Choix de l'architecture, des fournisseurs et du mode de distribution à confirmer par le PO. Préserver les données existantes, le score, les quatre piliers et la sécurité des comptes. Aucun déploiement ni développement autorisé par cette seule décision d'architecture.
 
 # US
-## Récupérer mes données de sommeil dans Le Général sans application compagnon
+## LEG-0019 — Récupérer mes données de sommeil dans Le Général sans application compagnon
 Priorité: haute
 En tant qu'utilisateur grand public, je veux consulter mes nuits dans Le Général, sans installer une application relais ou ouvrir plusieurs applications chaque matin, afin de disposer d'une expérience simple et autonome.
 Critères d'acceptation:
