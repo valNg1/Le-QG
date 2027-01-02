@@ -43,6 +43,17 @@ const settle=async()=>{for(let i=0;i<30;i++)await tick();};
 const day='2027-01-02';
 const sleep={date:day,night:450,source:'health-connect',rem:60};
 for(const [name,flavour] of Object.entries(flavours)){
+ test(`[${name}] documents beyond the documented limits are refused before anything is stored (parity with the server)`,async()=>{
+  const f=flavour(),{a}=f.ids;const db=f.make(a),d=data(db,a);
+  const nest=n=>{let o={leaf:1};for(let i=0;i<n;i++)o={a:o};return o;};
+  await d.doc('deep-ok').set(nest(16));
+  await assert.rejects(d.doc('deep').set(nest(17)),/nesting/i);
+  await assert.rejects(d.doc('deep-merge').set(nest(17),{merge:true}),/nesting/i);
+  await assert.rejects(d.doc('big').set({p:'a'.repeat(262144)}),/too large/i);
+  const bad=db.batch();bad.set(d.doc('good'),{x:1});assert.throws(()=>bad.set(d.doc('big2'),{p:'é'.repeat(140000)}),/too large/i);
+  assert.equal((await d.doc('good').get()).exists,false);assert.equal((await d.doc('deep').get()).exists,false);assert.equal((await d.doc('big').get()).exists,false);
+  await d.doc('size-ok').set({p:'a'.repeat(262000)});assert.equal((await d.doc('size-ok').get()).exists,true);
+ });
  test(`[${name}] set, merge, delete, batch persist per account and stay isolated`,async()=>{
   const f=flavour(),{a,b}=f.ids;const db=f.make(a),d=data(db,a);
   await d.doc('piliers-v1-'+day).set({sleep:{night:420}});await d.doc('piliers-v1-'+day).set({mental:{social:true}},{merge:true});
@@ -92,9 +103,19 @@ test('[Supabase layer] batch limit: 50 operations go through whole, 51 are refus
 test('[Supabase layer] a server-side refusal inside a batch rolls everything back and surfaces the error',async()=>{
  const state={acct:A},db=createSupabaseDb({backend:pgBackend(A),account:A,getAccount:()=>state.acct}),d=data(db,A);
  await d.doc('keep').set({v:1});
- const b=db.batch();b.set(d.doc('new'),{v:2});b.set(d.doc('huge'),{t:'x'.repeat(270000)});
+ // Compact JSON is about 240 KB (the client lets it through); the server's stored text form is larger, so only the server can refuse it.
+ const wide={};for(let i=0;i<22000;i++)wide['k'+i]=1;
+ assert.ok(new TextEncoder().encode(JSON.stringify(wide)).length<262144);
+ const b=db.batch();b.set(d.doc('new'),{v:2});b.set(d.doc('huge'),wide);
  await assert.rejects(b.commit(),/too large/);
  assert.deepEqual((await d.orderBy('id').get()).docs.map(x=>x.id),['keep']);assert.deepEqual((await d.doc('keep').get()).data(),{v:1});
+});
+test('[Supabase layer] merges that each pass the client but would grow the stored document past the limit are refused by the server, whole',async()=>{
+ const state={acct:A},db=createSupabaseDb({backend:pgBackend(A),account:A,getAccount:()=>state.acct}),d=data(db,A);
+ await d.doc('grow').set({p:'a'.repeat(200000)});
+ const b=db.batch();b.set(d.doc('sibling'),{v:1});b.set(d.doc('grow'),{extra:'b'.repeat(100000)},{merge:true});
+ await assert.rejects(b.commit(),/too large/);
+ assert.deepEqual((await d.orderBy('id').get()).docs.map(x=>x.id),['grow']);assert.equal((await d.doc('grow').get()).data().extra,undefined);
 });
 test('[Supabase layer] an account change is refused before sending; during a request the write can only land in the original account',async()=>{
  const state={acct:A};let switchNow=false;

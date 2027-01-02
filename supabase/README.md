@@ -42,3 +42,9 @@ Un projet Supabase hébergé dédié n'est pas créé dans ce sprint sans approb
 - `public.leg_documents`: document JSONB conservant les clés fonctionnelles et contenu existants, par propriétaire et clé uniques ; RLS et autorisations explicites de chaque opération ; dates serveur immuables et aucun déplacement de document.
 - `leg_private.legacy_identity_map`: correspondance Firebase UID → UUID Supabase côté serveur, inaccessible aux rôles client. Non alimentée en réel. Les comptes ne sont jamais liés par une adresse e-mail seule.
 - `supabase-uat/adapter.cjs`: contrat d'accès non intégré à l'interface actuelle. Contrôle de session avant/après requête, erreurs propagées, absence de document renvoyée comme `null`. Les mécanismes de photos, workers, consentement et migration devront être adaptés et testés avant toute mise en service.
+
+## Lot 3 : validation, contrôle préalable et retour arrière
+
+- `migrations/20270103090000_leg_document_validation.sql` : limites sur tous les chemins d'écriture (taille, profondeur, structure, noms interdits).
+- `reconciliation/document-limits-precheck.sql` : à exécuter **avant** la migration ; liste par clé (jamais le contenu) les documents que les limites refuseraient. Résultat attendu : aucune ligne.
+- `rollback/20270103090000_leg_document_validation.down.sql` : retour arrière (non appliqué par le runner) ; ne lit, ne réécrit et ne supprime aucune ligne.

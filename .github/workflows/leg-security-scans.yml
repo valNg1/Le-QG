@@ -1,0 +1,57 @@
+name: LEG — analyses dépendances et secrets (vérifiables)
+# Aucun secret, aucune permission d'écriture, aucun accès réseau autre que le registre npm.
+# Les rapports publiés ne contiennent aucune valeur : fichier, ligne, motif et empreinte courte pour les secrets ;
+# paquet, gravité et plage de versions pour les dépendances.
+on:
+  pull_request:
+  push:
+    branches:
+      - 'work/**'
+      - 'feature/**'
+permissions:
+  contents: read
+jobs:
+  scans:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Analyse de secrets (arbre suivi et lignes ajoutées par la PR)
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          since="${PR_BASE:-$PUSH_BEFORE}"
+          if [ -z "$since" ] || [ "$since" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$since^{commit}" 2>/dev/null; then since=""; fi
+          mkdir -p "$RUNNER_TEMP/scans"
+          if [ -n "$since" ]; then node scripts/secret-scan.cjs --since "$since" --report "$RUNNER_TEMP/scans/secrets.json"; else node scripts/secret-scan.cjs --report "$RUNNER_TEMP/scans/secrets.json"; fi
+      - name: "Audit des dépendances (bloquant si gravité élevée ou critique en production)"
+        run: |
+          mkdir -p "$RUNNER_TEMP/scans"
+          status=0
+          echo '### Audit des dépendances' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Verrou | Production (bloquant dès « high ») | Tout, développement compris (information) |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          for lock in $(git ls-files '*package-lock.json'); do
+            dir=$(dirname "$lock"); tag=$(echo "$dir" | tr '/.' '__')
+            (cd "$dir" && npm audit --package-lock-only --json > "$RUNNER_TEMP/scans/audit-all-$tag.json" 2>/dev/null || true)
+            (cd "$dir" && npm audit --package-lock-only --omit=dev --json > "$RUNNER_TEMP/scans/audit-prod-$tag.json" 2>/dev/null || true)
+            count() { node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const v=j.metadata.vulnerabilities;console.log(v.critical+' critique, '+v.high+' élevée, '+v.moderate+' modérée, '+v.low+' faible');process.exit(v.critical+v.high>0&&process.argv[2]==='gate'?3:0)" "$1" "$2"; }
+            prod=$(count "$RUNNER_TEMP/scans/audit-prod-$tag.json" gate) || status=1
+            all=$(count "$RUNNER_TEMP/scans/audit-all-$tag.json" info)
+            echo "| \`$lock\` | $prod | $all |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$lock — production : $prod — tout : $all"
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leg-security-scans
+          path: ${{ runner.temp }}/scans
+          if-no-files-found: warn

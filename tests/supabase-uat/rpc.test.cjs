@@ -86,7 +86,8 @@ test('policy audit: RLS on, no SECURITY DEFINER, no anon rights, C collation for
  assert.equal((await db.query(`select count(*)::int n from information_schema.role_table_grants where grantee in ('anon','PUBLIC') and table_schema in ('public','leg_private')`)).rows[0].n,0);
  assert.equal((await db.query(`select count(*)::int n from information_schema.routine_privileges where grantee in ('anon','PUBLIC') and routine_schema in ('public','leg_private')`)).rows[0].n,0);
  assert.equal((await db.query(`select collation_name from information_schema.columns where table_schema='public' and table_name='leg_documents' and column_name='document_key'`)).rows[0].collation_name,'C');
- assert.deepEqual((await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('authenticated',p.oid,'execute') order by 1`)).rows.map(r=>r.proname),['leg_apply_documents','leg_jsonb_merge']);
+ // Allowlist: the three pure or invoker-security functions. leg_document_payload_error is called by the row trigger, which runs as the caller.
+ assert.deepEqual((await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('authenticated',p.oid,'execute') order by 1`)).rows.map(r=>r.proname),['leg_apply_documents','leg_document_payload_error','leg_jsonb_merge']);
 });
 test('key order is byte-wise: prefix ranges return exactly the prefixed keys',async()=>{
  const keys=['piliers-v1-2027-01-02','piliers-hc-2027-01-02','piliers_x','piliers-v1-2027-01-10','Piliers-v1','zz'];

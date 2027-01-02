@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const http=require('node:http');
 const {chromium,devices}=require('playwright');
 
-test('invitation commune sur mobile : inscription, confirmation, espace vide et retour sans lien',async t=>{
+test('inscription libre sur mobile : espace personnel vide, sans invitation ni courriel vérifié, et retour sans lien',async t=>{
  const server=http.createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   const file=path==='/'?'index.html':path.slice(1);
@@ -38,9 +38,15 @@ test('invitation commune sur mobile : inscription, confirmation, espace vide et 
   function ref(path){
    const r={collection:n=>ref(path+'/'+n),doc:n=>ref(path+'/'+n),orderBy:()=>r,where:()=>r,limit:()=>r,startAt:()=>r,endAt:()=>r,
     async set(value){
-     if(path==='users/beta-amis'){write(path,value);return;}
+     const denied=()=>Object.assign(Error('rejected'),{code:'permission-denied'});
+     if(path==='users/beta-amis'){
+      if(value.isSuperAdmin===true)throw denied();
+      write(path,value);return;
+     }
      if(path==='users/beta-amis/betaAccess/default'){
-      if(!user.emailVerified||value.invite!==code)throw Object.assign(Error('rejected'),{code:'permission-denied'});
+      const exact=Object.keys(value).sort().join()==='activatedAt,open';
+      const serverTime=value.activatedAt&&value.activatedAt.serverTimestamp===true;
+      if(read('users/beta-amis')===null||!exact||value.open!==true||!serverTime||read(path)!==null)throw denied();
       write(path,value);return;
      }
      if(path.startsWith('groupes/'))throw Error('unexpected group access');
@@ -54,7 +60,7 @@ test('invitation commune sur mobile : inscription, confirmation, espace vide et 
    return r;
   }
   const database={collection:ref};
-  const firestore=Object.assign(()=>database,{FieldPath:{documentId:()=> '__name__'},FieldValue:{serverTimestamp:()=>null,arrayUnion:()=>null}});
+  const firestore=Object.assign(()=>database,{FieldPath:{documentId:()=> '__name__'},FieldValue:{serverTimestamp:()=>({serverTimestamp:true}),arrayUnion:()=>null}});
   window.firebase={initializeApp(){},auth:()=>auth,firestore};
  },code);
  await page.goto(origin+'/#invitation='+code);
@@ -64,16 +70,14 @@ test('invitation commune sur mobile : inscription, confirmation, espace vide et 
  await page.getByPlaceholder('Email',{exact:true}).fill('ami@example.com');
  await page.getByPlaceholder('Mot de passe',{exact:true}).fill('test-pass-123');
  await page.getByRole('button',{name:'Créer mon compte',exact:true}).click();
- await page.getByText('Confirme ton adresse e-mail pour ouvrir ton espace personnel.').waitFor();
- await page.getByRole('heading',{name:'Bienvenue dans Le Général',exact:true}).waitFor();
+ await page.locator('#ob-name').waitFor();
  assert.equal(await page.locator('#join-household-form, #groupe-panel, #ob-step2').count(),0);
- await page.getByRole('button',{name:'Envoyer le lien de confirmation'}).click();
- await page.getByText(/E-mail envoyé/).waitFor();
- await page.getByRole('button',{name:'J’ai confirmé mon adresse'}).click();
- await page.getByText(/Ton adresse n’est pas encore confirmée/).waitFor();
- assert.equal(await page.evaluate(()=>sessionStorage.getItem('mock-users/beta-amis/betaAccess/default')),null);
- await page.evaluate(()=>sessionStorage.setItem('mock-verified','true'));
- await page.getByRole('button',{name:'J’ai confirmé mon adresse'}).click();
+ const access=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('mock-users/beta-amis/betaAccess/default')));
+ assert.deepEqual(Object.keys(access).sort(),['activatedAt','open']);
+ assert.equal(access.open,true);
+ assert.deepEqual(access.activatedAt,{serverTimestamp:true});
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('mock-verified')),null);
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('mock-email-sent')),null);
  await page.locator('#ob-name').fill('Camille');
  await page.locator('#ob-next-btn').click();
  await page.getByRole('heading',{name:'Performance durable'}).waitFor();

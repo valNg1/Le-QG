@@ -57,3 +57,7 @@ Connexion du cockpit mobile à un projet Supabase hébergé (le quota gratuit em
 - Fonctions SQL en `SECURITY INVOKER`, `auth.uid()` comme seul propriétaire, exécution limitée à `authenticated`, listes d'opérations bornées (50 opérations, 256 Kio par document, 1 Mio par lot).
 - Chaque migration ou fonction appliquée a son fichier versionné dans `supabase/migrations/` ; aucune modification hors Git.
 - Production inchangée : aucun déploiement, aucun DNS, aucun coût, aucune publication de store.
+
+## 7. Répétition du lot 3 (données synthétiques)
+
+`tests/supabase-uat/migration.test.cjs` répète les étapes 3 et 4 et le retour arrière : import interrompu puis repris puis rejoué, rapprochement par compte et par préfixe (`supabase-uat/reconcile.cjs`), refus de toute différence, contrôle préalable, migration avant, retour arrière, nouvelle application, annulation de l'import. Aucune valeur de document dans les journaux ni dans les rapports d'écarts.

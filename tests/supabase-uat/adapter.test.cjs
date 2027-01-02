@@ -20,6 +20,10 @@ function harness(){
   if(url.pathname==='/auth/v1/signup')return json({id:A,email:body.email,aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2027-01-02T00:00:00Z'});
   if(url.pathname==='/auth/v1/recover')return json({});
   if(url.pathname==='/auth/v1/user'&&method==='PUT')return json({id:A,email:'a@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2027-01-02T00:00:00Z'});
+  if(url.pathname==='/auth/v1/user'&&method==='GET'){
+   const token=(call.headers.get('authorization')||'').replace(/^Bearer /,'');const sub=JSON.parse(Buffer.from(token.split('.')[1]||'e30','base64url').toString()).sub;
+   return sub?json({id:sub,email:'x@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2027-01-02T00:00:00Z'}):json({msg:'invalid'},401);
+  }
   if(url.pathname==='/auth/v1/logout')return new Response(null,{status:204});
   if(url.pathname==='/rest/v1/leg_documents'){
    if(method==='POST')return json({payload:body.payload},201);
@@ -122,4 +126,24 @@ test('document backend: session guard before and after a request, including the 
  setHandler(async c=>{if(c.url.pathname==='/rest/v1/rpc/leg_apply_documents'){started();await new Promise(r=>release=r);return json(1);}});
  const pending=backend.apply([{op:'set',key:'a',payload:{}}]);await began;await login(auth,'b@example.invalid');release();await assert.rejects(pending,/session changed/i);
  assert.throws(()=>createDocumentBackend(client,'not-a-uuid'),/owner/i);
+});
+
+test('revoked session: writes are refused before any data request, reads keep the local guard, no silent fallback',async()=>{
+ const {client,calls,setHandler}=harness(),auth=createAuthAdapter(client);await login(auth,'a@example.invalid');
+ const store=createDocumentStore(client,A);
+ setHandler(call=>call.url.pathname==='/auth/v1/user'&&call.method==='GET'?json({code:403,error_code:'session_not_found',msg:'Session from session_id claim in JWT does not exist'},403):null);
+ const before=calls.filter(c=>c.url.pathname.startsWith('/rest/')).length;
+ await assert.rejects(store.put('valid-key',{synthetic:true}),/session changed/i);
+ await assert.rejects(store.remove('valid-key'),/session changed/i);
+ assert.equal(calls.filter(c=>c.url.pathname.startsWith('/rest/')).length,before,'no data request was sent for a revoked session');
+ const backend=createDocumentBackend(client,A);
+ await assert.rejects(backend.apply([{op:'set',key:'a',payload:{}}]),/session changed/i);
+ assert.equal(calls.filter(c=>c.url.pathname.startsWith('/rest/')).length,before);
+});
+test('a session of another account is refused for writes even if the local store still shows the owner',async()=>{
+ const {client,calls,setHandler}=harness(),auth=createAuthAdapter(client);await login(auth,'a@example.invalid');
+ const store=createDocumentStore(client,A);
+ setHandler(call=>call.url.pathname==='/auth/v1/user'&&call.method==='GET'?json({id:B,email:'b@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2027-01-02T00:00:00Z'}):null);
+ await assert.rejects(store.put('valid-key',{synthetic:true}),/session changed/i);
+ assert.equal(calls.filter(c=>c.url.pathname.startsWith('/rest/')).length,0);
 });
