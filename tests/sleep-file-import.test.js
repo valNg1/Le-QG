@@ -36,10 +36,10 @@ test('recognizes UTF-8 BOM, exact CSV header and quoted commas',()=>{
  assert.equal(S.parseNight('\ufeff'+record(labels),'2026-11-15',now).night,450);
  assert.throws(()=>S.parseNight('x,y\n1,2','2026-11-15',now),/format/i);
 });
-test('ZIP reads only sleep-export.csv, rejects malformed or archive without record',async()=>{
+test('ZIP reads canonical sleep-export.csv, rejects malformed or archive without Sleep content',async()=>{
  const {zip}=require('./sleep-file-fixture.cjs');
  const r=await S.readFile(new Blob([zip('sleep-data/sleep-export.csv',record(labels))]),'2026-11-15',now);assert.equal(r.night,450);
- await assert.rejects(S.readFile(new Blob([zip('nonsense.csv',record(labels))]),'2026-11-15',now),/sleep-export.csv/);
+ await assert.rejects(S.readFile(new Blob([zip('nonsense.csv','name,value\nalpha,1')]),'2026-11-15',now),/format Sleep/);
  await assert.rejects(S.readFile(new Blob([Uint8Array.from([80,75,3,4,0])]),'2026-11-15',now),/ZIP/);
 });
 test('Sleep overlays explicit REM labels inside its broader deep/light activity phase',()=>{
@@ -53,7 +53,7 @@ test('ZIP Sleep : accepte les variantes de chemin et de casse du nom canonique',
   const r=await S.readFile(new Blob([zip(name,record(labels))]),'2026-11-15',now);
   assert.equal(r.night,450);
  }
- await assert.rejects(S.readFile(new Blob([zip('sleep-backup.csv',record(labels))]),'2026-11-15',now),/sleep-export.csv/);
+ assert.equal((await S.readFile(new Blob([zip('sleep-backup.csv',record(labels))]),'2026-11-15',now)).night,450);
 });
 
 test('ZIP à plusieurs fichiers : seul le CSV Sleep unique est lu, même si son nom a été modifié',async()=>{
@@ -61,9 +61,24 @@ test('ZIP à plusieurs fichiers : seul le CSV Sleep unique est lu, même si son 
  const entries=[['notes.txt','private ignored'],['audio.mp3','not sleep'],['backup/Sleep-export (1).csv',record(labels)],['metadata.json','{}']];
  const r=await S.readFile(new Blob([zipEntries(entries)]),'2026-11-15',now);
  assert.equal(r.night,450);
- await assert.rejects(S.readFile(new Blob([zipEntries([...entries,['other.csv',record(labels)]])]),'2026-11-15',now),/plusieurs fichiers CSV/);
+ await assert.rejects(S.readFile(new Blob([zipEntries([...entries,['other.csv',record(labels)]])]),'2026-11-15',now),/plusieurs exports Sleep/);
  const preferred=await S.readFile(new Blob([zipEntries([...entries,['sleep-export.csv',record(labels)]])]),'2026-11-15',now);
  assert.equal(preferred.night,450);
  await assert.rejects(S.readFile(new Blob([zipEntries([['sleep-export.csv',record(labels)],['folder/SLEEP-EXPORT.CSV',record(labels)]])]),'2026-11-15',now),/ZIP/);
  await assert.rejects(S.readFile(new Blob([zipEntries([['sleep-export (1).csv','foo,bar\n1,2']])]),'2026-11-15',now),/format/i);
+});
+
+test('ZIP identifies one Sleep record by documented header even beside unrelated CSVs',async()=>{
+ const {zipEntries}=require('./sleep-file-fixture.cjs');
+ const entries=[['preferences.csv','key,value\nfoo,bar'],['Documents/archive-2027.csv',record(labels)],['notes.csv','a,b\n1,2'],['audio.mp3','not a csv']];
+ const result=await S.readFile(new Blob([zipEntries(entries)]),'2026-11-15',now);
+ assert.equal(result.night,450);assert.equal(result.rem,180);assert.doesNotMatch(JSON.stringify(result),/key,value|foo,bar|private-location/);
+ await assert.rejects(S.readFile(new Blob([zipEntries(entries)]),'2026-11-16',now),/nuit terminée/);
+});
+test('ZIP distinguishes missing CSV, unrelated CSV and multiple Sleep exports',async()=>{
+ const {zipEntries}=require('./sleep-file-fixture.cjs');
+ const read=entries=>S.readFile(new Blob([zipEntries(entries)]),'2026-11-15',now);
+ await assert.rejects(read([['settings.xml','<settings/>']]),/aucun fichier CSV/i);
+ await assert.rejects(read([['table.csv','x,y\n1,2']]),/format Sleep/);
+ await assert.rejects(read([['a.csv',record(labels)],['b.csv',record(labels)]]),/plusieurs exports Sleep/);
 });

@@ -819,7 +819,7 @@ test('from a phone-width nutrition card, choose meal, open rear camera, save and
  await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('uat-sleep-files')),null);
  await page.locator('[data-lg-sleep-file-cancel]').click();
- await file.setInputFiles({name:'sleep-export.zip',mimeType:'application/zip',buffer:zipEntries([['notes.txt','ignored'],['metadata.json','{}'],['recording.mp3','ignored'],['Documents\\SLEEP-EXPORT.CSV',csv]])});
+ await file.setInputFiles({name:'sleep-export.zip',mimeType:'application/zip',buffer:zipEntries([['notes.csv','a,b\n1,2'],['metadata.json','{}'],['recording.mp3','ignored'],['Documents\\backup-renamed.csv',csv]])});
  await page.getByText('Aperçu de la nuit à importer',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Confirmer l’import',exact:true}).click();
  await page.locator('.sleep-source-badge').getByText('Sleep as Android · Fichier',{exact:true}).waitFor();
