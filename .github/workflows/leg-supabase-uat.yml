@@ -3,10 +3,12 @@ on:
   push:
     branches:
       - feature/leg-0020-supabase-sprint1
+      - work/leg-0019-0020-sprint2-lot2
     paths:
       - 'supabase/**'
       - 'supabase-uat/**'
       - 'tests/supabase-uat/**'
+      - 'mobile-app/src/uat-db.js'
       - '.github/workflows/leg-supabase-uat.yml'
 permissions:
   contents: read
@@ -25,7 +27,14 @@ jobs:
         run: |
           npm ci --prefix tests/supabase-uat --ignore-scripts --no-audit --no-fund
           npm exec --yes --package=supabase@3.8.0 -- supabase --version
+      - name: PostgreSQL server binaries for the concurrency tests
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16; fi
+          /usr/lib/postgresql/16/bin/postgres --version
       - name: Baseline and local isolated SQL tests
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          LEG_REQUIRE_PG: '1'
         run: |
           npm test
           npm test --prefix tests/supabase-uat

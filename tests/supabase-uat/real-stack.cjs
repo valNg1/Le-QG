@@ -3,7 +3,8 @@
 const assert=require('node:assert/strict');
 const {randomUUID,randomBytes}=require('node:crypto');
 const {createClient}=require('@supabase/supabase-js');
-const {createAuthAdapter,createDocumentStore}=require('../../supabase-uat/adapter.cjs');
+const {createAuthAdapter,createDocumentStore,createDocumentBackend}=require('../../supabase-uat/adapter.cjs');
+const {createSupabaseDb}=require('../../supabase-uat/supabase-db.js');
 function localUrl(raw){const u=new URL(raw);if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw new Error('Recipe must target loopback only');return u.origin;}
 const api=localUrl(process.env.LEG_UAT_API_URL),mail=localUrl(process.env.LEG_UAT_MAIL_URL),key=process.env.LEG_UAT_PUBLIC_KEY;
 if(!key||key.startsWith('sb_secret_'))throw new Error('A local publishable key is required');
@@ -60,6 +61,24 @@ async function run(){
  assert.deepEqual(ok(await b.from('leg_profiles').select('owner_id').eq('owner_id',uidA),'cross-owner profile read'),[]);
  await storeA.remove(doc);assert.equal(await storeA.get(doc),null);assert.deepEqual(await storeB.get(doc),{synthetic:'B'});
  console.log('PASS real profile isolation and owner-only document deletion');
+ // LEG-0020 lot 2: the cockpit document layer (merge, atomic batches) on the real Data API, GoTrue sessions and RLS.
+ const layerA=createSupabaseDb({backend:createDocumentBackend(a,uidA),account:uidA,getAccount:()=>uidA}),layerB=createSupabaseDb({backend:createDocumentBackend(b,uidB),account:uidB,getAccount:()=>uidB});
+ const dataA=layerA.collection('users').doc(uidA).collection('data'),dataB=layerB.collection('users').doc(uidB).collection('data');
+ await dataA.doc('piliers-v1-2027-01-02').set({sleep:{night:420},mental:{social:false}});
+ await dataA.doc('piliers-v1-2027-01-02').set({mental:{social:true}},{merge:true});
+ assert.deepEqual((await dataA.doc('piliers-v1-2027-01-02').get()).data(),{sleep:{night:420},mental:{social:true}});
+ const batch=layerA.batch();batch.set(dataA.doc('piliers-v1-settings'),{target:420});batch.set(dataA.doc('piliers-v1-2027-01-03'),{n:1});await batch.commit();
+ assert.deepEqual((await dataA.orderBy('id').startAt('piliers-v1-2027').endAt('piliers-v1-2027\uf8ff').get()).docs.map(d=>d.id),['piliers-v1-2027-01-02','piliers-v1-2027-01-03']);
+ assert.equal((await dataB.doc('piliers-v1-2027-01-02').get()).exists,false);
+ const failing=layerA.batch();failing.set(dataA.doc('will-not-exist'),{n:1});failing.set(dataA.doc('too-big'),{t:'x'.repeat(270000)});
+ await assert.rejects(failing.commit());assert.equal((await dataA.doc('will-not-exist').get()).exists,false);
+ await Promise.all(Array.from({length:20},(_,i)=>dataA.doc('concurrent').set({['f'+i]:{n:i}},{merge:true})));
+ const merged=(await dataA.doc('concurrent').get()).data();for(let i=0;i<20;i++)assert.deepEqual(merged['f'+i],{n:i});
+ const forged=await b.rpc('leg_apply_documents',{ops:[{op:'set',key:'forged-owner',payload:{},owner_id:uidA}]});assert.ok(forged.error,'owner smuggling must fail');
+ assert.ok((await anonymous.rpc('leg_apply_documents',{ops:[{op:'set',key:'anon-write',payload:{}}]})).error,'anonymous RPC must fail');
+ assert.ok((await anonymous.rpc('leg_jsonb_merge',{base:{},patch:{}})).error,'anonymous helper must fail');
+ assert.deepEqual(ok(await b.from('leg_documents').select('document_key').eq('owner_id',uidA),'cross-owner after batches'),[]);
+ console.log('PASS real document layer: merge, atomic batch rollback, ordered ranges, 20 concurrent merges, owner smuggling and anonymous RPC refused');
  await authA.signOut();await wait(1200);await authA.resetPassword(emailA);
  const recovery=await messageToken(emailA,'recovery');ok(await a.auth.verifyOtp({token_hash:recovery,type:'recovery'}),'verify reset link');
  const pwdNew=password();await authA.updatePassword(pwdNew);await authA.signOut();

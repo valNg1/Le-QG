@@ -87,3 +87,39 @@ test('list uses keyset pagination and escapes underscores; invalid JSON never le
  assert.ok(calls.some(c=>c.url.searchParams.getAll('document_key').includes('gt.prefix_099')));
  const before=calls.length;await assert.rejects(store.put('key',{n:NaN}),/payload/i);await assert.rejects(store.put('key',{n:undefined}),/payload/i);await assert.rejects(store.put('key',{n:new Date()}),/payload/i);assert.equal(calls.length,before);
 });
+
+const {createDocumentBackend}=require('../../supabase-uat/adapter.cjs');
+test('document backend: batch goes through the leg_apply_documents RPC only, validated before sending',async()=>{
+ const {client,calls,setHandler}=harness(),auth=createAuthAdapter(client);await login(auth);const backend=createDocumentBackend(client,A);
+ setHandler(async c=>c.url.pathname==='/rest/v1/rpc/leg_apply_documents'?json(c.body.ops.length):null);
+ const ops=[{op:'set',key:'a',payload:{x:1}},{op:'merge',key:'b',payload:{y:{z:2}}},{op:'delete',key:'c'}];
+ assert.equal(await backend.apply(ops),3);
+ const rpc=calls.filter(c=>c.url.pathname==='/rest/v1/rpc/leg_apply_documents');assert.equal(rpc.length,1);assert.deepEqual(rpc[0].body,{ops});
+ assert.equal(calls.filter(c=>c.url.pathname==='/rest/v1/leg_documents'&&c.method!=='GET').length,0,'no per-document write outside the atomic RPC');
+ const before=calls.length;
+ for(const bad of [[],Array.from({length:51},(_,i)=>({op:'set',key:'k'+i,payload:{}})),[{op:'set',key:'bad key',payload:{}}],[{op:'merge',key:'a',payload:[1]}],[{op:'delete',key:'a',payload:{}}],[{op:'set',key:'a',payload:{d:new Date()}}],[{op:'upsert',key:'a',payload:{}}],[{op:'set',key:'a',payload:{n:undefined}}],null])
+  await assert.rejects(backend.apply(bad),/operation|payload|key/i);
+ assert.equal(calls.length,before,'invalid batches never reach the network');
+ setHandler(async c=>c.url.pathname==='/rest/v1/rpc/leg_apply_documents'?json(1):null);await assert.rejects(backend.apply(ops),/Unexpected batch result/);
+});
+test('document backend: owner-scoped range reads with inclusive bounds and keyset paging; server errors surface',async()=>{
+ const {client,calls,setHandler}=harness(),auth=createAuthAdapter(client);await login(auth);const backend=createDocumentBackend(client,A);
+ const rows=Array.from({length:101},(_,i)=>({document_key:'p-'+String(i).padStart(3,'0'),payload:{n:i}}));
+ setHandler(async c=>{if(c.url.pathname!=='/rest/v1/leg_documents')return null;const keys=c.url.searchParams.getAll('document_key');return json(keys.some(x=>x.startsWith('gt.'))?rows.slice(100):rows.slice(0,100));});
+ assert.equal((await backend.range('p-','p-\uf8ff')).length,101);
+ const reads=calls.filter(c=>c.url.pathname==='/rest/v1/leg_documents');assert.equal(reads.length,2);
+ for(const c of reads){assert.equal(c.url.searchParams.get('owner_id'),'eq.'+A);assert.ok(c.url.searchParams.getAll('document_key').includes('lte.p-\uf8ff'));assert.equal(c.url.searchParams.get('order'),'document_key.asc');}
+ assert.ok(reads[0].url.searchParams.getAll('document_key').includes('gte.p-'));assert.ok(reads[1].url.searchParams.getAll('document_key').includes('gt.p-099'));
+ setHandler(async c=>c.url.pathname==='/rest/v1/leg_documents'?json([{document_key:'zzz',payload:{}}]):null);
+ await assert.rejects(backend.range('p-','p-~'),/Invalid document result/);
+ setHandler(async c=>c.url.pathname==='/rest/v1/rpc/leg_apply_documents'?json({code:'42501',message:'permission denied for function'},403):null);
+ await assert.rejects(backend.apply([{op:'set',key:'a',payload:{}}]),/permission denied/);
+});
+test('document backend: session guard before and after a request, including the RPC',async()=>{
+ const {client,calls,setHandler}=harness(),auth=createAuthAdapter(client),backend=createDocumentBackend(client,A);
+ await assert.rejects(backend.apply([{op:'set',key:'a',payload:{}}]),/session changed/i);assert.equal(calls.filter(c=>c.url.pathname.startsWith('/rest/')).length,0);
+ await login(auth);let release,started;const began=new Promise(r=>started=r);
+ setHandler(async c=>{if(c.url.pathname==='/rest/v1/rpc/leg_apply_documents'){started();await new Promise(r=>release=r);return json(1);}});
+ const pending=backend.apply([{op:'set',key:'a',payload:{}}]);await began;await login(auth,'b@example.invalid');release();await assert.rejects(pending,/session changed/i);
+ assert.throws(()=>createDocumentBackend(client,'not-a-uuid'),/owner/i);
+});

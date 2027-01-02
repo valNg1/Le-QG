@@ -5,6 +5,12 @@
  const copy=x=>structuredClone(x);
  const keyOf=k=>{if(typeof k!=='string'||!/^[A-Za-z0-9._:-]{1,255}$/.test(k))throw Error('Invalid document key');return k;};
  const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ function ensureJson(value,seen=new Set()){
+  if(value===null||typeof value==='boolean'||typeof value==='string'||(typeof value==='number'&&Number.isFinite(value)))return;
+  if(!value||typeof value!=='object'||seen.has(value))throw Error('Invalid payload');
+  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype&&Object.getPrototypeOf(value)!==null)throw Error('Invalid payload');
+  seen.add(value);if(Array.isArray(value)){for(const v of value)ensureJson(v,seen);}else for(const [k,v] of Object.entries(value)){if(k==='__proto__'||k==='constructor'||k==='prototype')throw Error('Invalid field');ensureJson(v,seen);}seen.delete(value);
+ }
  function merge(a,b){const out=plain(a)?copy(a):{};for(const [k,v] of Object.entries(b)){
   if(k==='__proto__'||k==='constructor'||k==='prototype')throw Error('Invalid field');
   out[k]=plain(v)&&plain(out[k])?merge(out[k],v):copy(v);
@@ -18,7 +24,7 @@
   const notify=()=>{for(const listener of watchers)queueMicrotask(()=>{if(watchers.has(listener))listener();});};
   const watch=(get,success,error)=>{guard();let live=true;const listener=()=>{if(!live||closed||getAccount()!==account)return;Promise.resolve().then(get).then(s=>{if(live&&!closed&&getAccount()===account)success(s);},e=>{if(live&&getAccount()===account)error?.(e);});};watchers.add(listener);queueMicrotask(listener);return()=>{live=false;watchers.delete(listener);};};
   function operation(ref,value,opts,kind){guard();if(ref?.owner!==account||ref?.tag!==tag)throw Error('Invalid owner/reference');const id=keyOf(ref.id);
-   if(nativeKey(id)&&kind!=='delete')throw Error('Native preview is not persistent');if(kind==='set'&&!plain(value))throw Error('Invalid payload');return {id,kind,value:kind==='set'?copy(value):null,merge:opts?.merge===true};}
+   if(nativeKey(id)&&kind!=='delete')throw Error('Native preview is not persistent');if(kind==='set'){if(!plain(value))throw Error('Invalid payload');ensureJson(value);}return {id,kind,value:kind==='set'?copy(value):null,merge:opts?.merge===true};}
   function commit(ops){guard();let changed=false;const rows=readAll(),removed=[];for(const op of ops){if(nativeKey(op.id)){if(op.kind!=='delete')throw Error('Native preview is not persistent');removed.push(op.id);continue;}if(op.kind==='delete'){delete rows[op.id];changed=true;}else{rows[op.id]=op.merge?merge(rows[op.id],op.value):copy(op.value);changed=true;}}
    guard();if(changed)storage.setItem(bucket,JSON.stringify(rows));for(const id of removed)preview.delete(id);notify();}
   const tag=Symbol('local UAT only');

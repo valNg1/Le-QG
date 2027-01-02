@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/leg-0019-mobile-sprint2
+      - work/leg-0019-0020-sprint2-lot2
     paths:
       - 'mobile-app/**'
       - 'piliers-ui.js'

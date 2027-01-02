@@ -29,6 +29,13 @@ Vérifier que l'URL de l'API est localhost ; ne mettre aucun secret ni jeton dan
 
 Un projet Supabase hébergé dédié n'est pas créé dans ce sprint sans approbation de l'organisation et des éventuels coûts. Aucun `supabase link`, push distant, ni import de données réelles n'a été exécuté. Si la recette hébergée est autorisée, vérifier d'abord le projet distinct, sa région, le coût et sa configuration ; appliquer exactement le SQL versionné, tester deux comptes de recette, exécuter les conseillers de sécurité/performance, puis documenter les preuves.
 
+## Lot 2 — couche document (merge, lots atomiques)
+
+- `migrations/20270102120000_leg_document_batch.sql` : tri des clés en collation `C`, `leg_jsonb_merge` (sémantique Firestore `set` + `merge`), `leg_apply_documents(ops)` (lot de 1 à 50 opérations, `SECURITY INVOKER`, propriétaire = `auth.uid()`, retour arrière intégral, exécution réservée à `authenticated`).
+- `supabase-uat/supabase-db.js` : couche documentaire de même forme que le magasin local de recette du cockpit ; `createDocumentBackend` (dans `adapter.cjs`) l'alimente avec supabase-js.
+- Tests : `rpc.test.cjs`, `document-layer.test.cjs`, `concurrency.test.cjs` (serveur PostgreSQL réel : `PG_BIN=/usr/lib/postgresql/16/bin LEG_REQUIRE_PG=1 npm test --prefix tests/supabase-uat`, utilisateur non root), extension de `real-stack.cjs`.
+- Plan de migration et retour arrière : `docs/architecture/leg-supabase-migration-plan.md`.
+
 ## Schéma
 
 - `public.leg_profiles`: données minimales, propriétaire unique, aucune attribution de rôle côté client.
